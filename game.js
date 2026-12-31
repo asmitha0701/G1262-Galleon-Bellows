@@ -34,6 +34,22 @@
     { x: 980, y: 265, label: "STARBOARD HEARTH" },
   ];
 
+  function createHearths() {
+    return HEARTH_POSITIONS.map((pos, idx) => ({
+      x: pos.x,
+      y: pos.y,
+      label: pos.label,
+      temperature: 52,
+      minTemp: 0,
+      maxTemp: 100,
+      safeMin: 35,
+      safeMax: 75,
+      coolingRate: 4.5 + idx * 0.4,
+      heatBoost: 14,
+      surge: 0,
+    }));
+  }
+
   const BLADDER_POSITIONS = [
     { x: 300, y: 600 },
     { x: 640, y: 600 },
@@ -61,6 +77,7 @@
     motes: [],
     embers: [],
     pipePuffs: [],
+    hearths: createHearths(),
     selectedHearth: 0, // 0, 1, 2
     hoveredBladder: -1,
     pressedBladder: -1,
@@ -68,7 +85,6 @@
     pressedButton: false,
     compressTimer: 0,
     compressCooldown: 0,
-    hearthSurge: [0, 0, 0],
     player: {
       x: BLADDER_POSITIONS[0].x - 86,
       targetX: BLADDER_POSITIONS[0].x - 86,
@@ -169,9 +185,12 @@
     if (state.phase !== "ready" || state.compressCooldown > 0) return;
 
     const idx = state.selectedHearth;
+    const hearth = state.hearths[idx];
     state.compressTimer = CONFIG.COMPRESS_DURATION;
     state.compressCooldown = CONFIG.COMPRESS_COOLDOWN;
-    state.hearthSurge[idx] = 1;
+
+    hearth.temperature = Math.min(hearth.maxTemp, hearth.temperature + hearth.heatBoost);
+    hearth.surge = 1;
 
     const b = BLADDER_POSITIONS[idx];
     for (let i = 0; i < 6; i++) {
@@ -235,8 +254,14 @@
     state.compressTimer = Math.max(0, state.compressTimer - dt);
     state.compressCooldown = Math.max(0, state.compressCooldown - dt);
 
-    for (let i = 0; i < state.hearthSurge.length; i++) {
-      state.hearthSurge[i] = Math.max(0, state.hearthSurge[i] - dt * 1.8);
+    for (const hearth of state.hearths) {
+      if (state.phase === "ready") {
+        hearth.temperature = Math.max(
+          hearth.minTemp,
+          Math.min(hearth.maxTemp, hearth.temperature - hearth.coolingRate * dt)
+        );
+      }
+      hearth.surge = Math.max(0, hearth.surge - dt * 1.8);
     }
 
     for (let i = state.pipePuffs.length - 1; i >= 0; i--) {
@@ -473,21 +498,23 @@
   }
 
   function drawHearths() {
-    for (let i = 0; i < HEARTH_POSITIONS.length; i++) {
-      const h = HEARTH_POSITIONS[i];
-      const surge = state.hearthSurge[i];
+    for (let i = 0; i < state.hearths.length; i++) {
+      const h = state.hearths[i];
+      const surge = h.surge;
       const isSelected = state.selectedHearth === i;
+      const tempRatio = (h.temperature - h.minTemp) / (h.maxTemp - h.minTemp);
       const flicker = 0.85 + 0.15 * Math.sin(state.time * 7.5 + i * 2.1) + surge * 0.35;
 
       ctx.save();
-      // Warm forge radial glow
-      const glow = ctx.createRadialGradient(h.x, h.y + 5, 12, h.x, h.y + 5, 155 * flicker);
-      glow.addColorStop(0, `rgba(255, 145, 45, ${0.42 + surge * 0.32})`);
-      glow.addColorStop(0.5, "rgba(235, 85, 20, 0.16)");
+      // Warm forge radial glow scaled by temperature & surge
+      const glowRadius = (110 + tempRatio * 65) * flicker;
+      const glow = ctx.createRadialGradient(h.x, h.y + 5, 12, h.x, h.y + 5, glowRadius);
+      glow.addColorStop(0, `rgba(255, 145, 45, ${0.24 + tempRatio * 0.25 + surge * 0.28})`);
+      glow.addColorStop(0.5, "rgba(235, 85, 20, 0.14)");
       glow.addColorStop(1, "rgba(235, 85, 20, 0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(h.x, h.y + 5, 155 * flicker, 0, Math.PI * 2);
+      ctx.arc(h.x, h.y + 5, glowRadius, 0, Math.PI * 2);
       ctx.fill();
 
       // Iron & brick hearth body
@@ -509,7 +536,7 @@
       ctx.fill();
 
       // Glowing ember bed & animated flame
-      const flameH = 26 + Math.sin(state.time * 9 + i) * 5 + surge * 20;
+      const flameH = Math.max(8, 12 + tempRatio * 24 + Math.sin(state.time * 9 + i) * 4 + surge * 20);
       const flameGrad = ctx.createLinearGradient(h.x, h.y + 32, h.x, h.y + 32 - flameH);
       flameGrad.addColorStop(0, "#ff5500");
       flameGrad.addColorStop(0.55, "#ffae22");
@@ -524,10 +551,56 @@
       ctx.fill();
 
       // Hearth label plate
-      ctx.fillStyle = "rgba(224, 198, 150, 0.72)";
+      ctx.fillStyle = "rgba(224, 198, 150, 0.78)";
       ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = "center";
-      ctx.fillText(h.label, h.x, h.y - 56);
+      ctx.fillText(h.label, h.x, h.y - 82);
+
+      // Temperature bar above hearth
+      const barW = 136;
+      const barH = 12;
+      const barX = h.x - barW / 2;
+      const barY = h.y - 74;
+
+      // Bar background
+      ctx.fillStyle = "rgba(10, 18, 26, 0.88)";
+      ctx.strokeStyle = "rgba(140, 170, 190, 0.45)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(barX, barY, barW, barH, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Safe range highlight band
+      const safeStart = ((h.safeMin - h.minTemp) / (h.maxTemp - h.minTemp)) * barW;
+      const safeWidth = ((h.safeMax - h.safeMin) / (h.maxTemp - h.minTemp)) * barW;
+      ctx.fillStyle = "rgba(95, 210, 145, 0.22)";
+      ctx.fillRect(barX + safeStart, barY + 1, safeWidth, barH - 2);
+
+      // Temperature fill color based on safe range
+      let fillColor = "#42b8e0"; // cool
+      if (h.temperature > h.safeMax) fillColor = "#ff5c38"; // hot
+      else if (h.temperature >= h.safeMin) fillColor = "#ffb43b"; // safe
+
+      ctx.fillStyle = fillColor;
+      ctx.beginPath();
+      ctx.roundRect(barX + 1, barY + 1, Math.max(2, (barW - 2) * tempRatio), barH - 2, 3);
+      ctx.fill();
+
+      // Safe range tick marks
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.65)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(barX + safeStart, barY - 2);
+      ctx.lineTo(barX + safeStart, barY + barH + 2);
+      ctx.moveTo(barX + safeStart + safeWidth, barY - 2);
+      ctx.lineTo(barX + safeStart + safeWidth, barY + barH + 2);
+      ctx.stroke();
+
+      // Readable temperature number
+      ctx.fillStyle = "#f2f8fc";
+      ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`${Math.round(h.temperature)}°  (${h.safeMin}–${h.safeMax}°)`, h.x, barY - 6);
       ctx.restore();
     }
 
