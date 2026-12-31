@@ -605,12 +605,14 @@
       ctx.closePath();
       ctx.fill();
     }
-    // Pump counter & brief conveyor-reversal HUD message
+    // Pump counter, conveyor direction badge & brief reversal HUD message
     const cycleCount = state.activationCount % 3;
-    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
+    const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
+    ctx.fillStyle = "#dff4ff";
     ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = "right";
-    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+    ctx.fillText(`⇄ Lanes: ${dir0} / ${dir1}   •   Reverse: ${cycleCount}/3`, WORLD.WIDTH - 46, 36);
 
     if (state.conveyorNotice.timer > 0) {
       const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
@@ -671,12 +673,14 @@
       ctx.quadraticCurveTo(rx + sway, 85, rx + (i % 2 === 0 ? 35 : -35), 150);
       ctx.stroke();
     }
-    // Pump counter & brief conveyor-reversal HUD message
+    // Pump counter, conveyor direction badge & brief reversal HUD message
     const cycleCount = state.activationCount % 3;
-    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
+    const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
+    ctx.fillStyle = "#dff4ff";
     ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = "right";
-    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+    ctx.fillText(`⇄ Lanes: ${dir0} / ${dir1}   •   Reverse: ${cycleCount}/3`, WORLD.WIDTH - 46, 36);
 
     if (state.conveyorNotice.timer > 0) {
       const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
@@ -760,12 +764,14 @@
     ctx.beginPath();
     ctx.roundRect(36, deckTop, WORLD.WIDTH - 72, deckBottom - deckTop, 18);
     ctx.stroke();
-    // Pump counter & brief conveyor-reversal HUD message
+    // Pump counter, conveyor direction badge & brief reversal HUD message
     const cycleCount = state.activationCount % 3;
-    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
+    const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
+    ctx.fillStyle = "#dff4ff";
     ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = "right";
-    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+    ctx.fillText(`⇄ Lanes: ${dir0} / ${dir1}   •   Reverse: ${cycleCount}/3`, WORLD.WIDTH - 46, 36);
 
     if (state.conveyorNotice.timer > 0) {
       const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
@@ -828,12 +834,14 @@
         ctx.stroke();
       }
     }
-    // Pump counter & brief conveyor-reversal HUD message
+    // Pump counter, conveyor direction badge & brief reversal HUD message
     const cycleCount = state.activationCount % 3;
-    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
+    const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
+    ctx.fillStyle = "#dff4ff";
     ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = "right";
-    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+    ctx.fillText(`⇄ Lanes: ${dir0} / ${dir1}   •   Reverse: ${cycleCount}/3`, WORLD.WIDTH - 46, 36);
 
     if (state.conveyorNotice.timer > 0) {
       const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
@@ -907,12 +915,14 @@
       ctx.fillRect(left - 6, lane.y - 2, 12, lane.height + 4);
       ctx.fillRect(left + width - 6, lane.y - 2, 12, lane.height + 4);
     }
-    // Pump counter & brief conveyor-reversal HUD message
+    // Pump counter, conveyor direction badge & brief reversal HUD message
     const cycleCount = state.activationCount % 3;
-    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
+    const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
+    ctx.fillStyle = "#dff4ff";
     ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = "right";
-    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+    ctx.fillText(`⇄ Lanes: ${dir0} / ${dir1}   •   Reverse: ${cycleCount}/3`, WORLD.WIDTH - 46, 36);
 
     if (state.conveyorNotice.timer > 0) {
       const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
@@ -1003,12 +1013,14 @@
     ctx.lineTo(b.radius - 4, 0);
     ctx.stroke();
 
-    // Pump counter & brief conveyor-reversal HUD message
+    // Pump counter, conveyor direction badge & brief reversal HUD message
     const cycleCount = state.activationCount % 3;
-    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
+    const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
+    ctx.fillStyle = "#dff4ff";
     ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = "right";
-    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+    ctx.fillText(`⇄ Lanes: ${dir0} / ${dir1}   •   Reverse: ${cycleCount}/3`, WORLD.WIDTH - 46, 36);
 
     if (state.conveyorNotice.timer > 0) {
       const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
@@ -1133,11 +1145,12 @@
       ctx.lineTo(safeStart + safeWidth, barY + barH);
       ctx.stroke();
 
-      // Readable numeric temperature readout
-      ctx.fillStyle = "#eef6ff";
-      ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+      // Readable numeric temperature readout + non-colour status icon
+      const statusIcon = h.temp < h.safeMin ? "❄" : h.temp > h.safeMax ? "▲" : "✓";
+      ctx.fillStyle = "#ffffff";
+      ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = "center";
-      ctx.fillText(`${Math.round(h.temp)}°`, h.x, barY + 11);
+      ctx.fillText(`${statusIcon} ${Math.round(h.temp)}°`, h.x, barY + 11);
 
       ctx.restore();
     }
@@ -1331,12 +1344,14 @@
     ctx.arc(5, -28, 6.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Pump counter & brief conveyor-reversal HUD message
+    // Pump counter, conveyor direction badge & brief reversal HUD message
     const cycleCount = state.activationCount % 3;
-    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
+    const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
+    ctx.fillStyle = "#dff4ff";
     ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = "right";
-    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+    ctx.fillText(`⇄ Lanes: ${dir0} / ${dir1}   •   Reverse: ${cycleCount}/3`, WORLD.WIDTH - 46, 36);
 
     if (state.conveyorNotice.timer > 0) {
       const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
@@ -1395,6 +1410,14 @@
     ctx.textBaseline = "middle";
     ctx.fillText("COMPRESS BELLOWS [SPACE]", btn.x + btn.width / 2, btn.y + btn.height / 2 + yOffset);
 
+    // Selected hearth & cooldown status on left of button; pump count on right
+    const hearthName = state.hearths[state.selectedHearth].label;
+    ctx.fillStyle = "#ffd98e";
+    ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = "right";
+    const cdText = isCooldown ? `WAIT ${activeBladder.cooldown.toFixed(1)}s` : "READY";
+    ctx.fillText(`[${state.selectedHearth + 1}] ${hearthName} • ${cdText}`, btn.x - 16, btn.y + btn.height / 2);
+
     // Activation counter near bellows controls
     const cycleCount = state.activationCount % 3;
     ctx.fillStyle = cycleCount === 2 ? "#ffd166" : "rgba(155, 225, 245, 0.88)";
@@ -1412,12 +1435,14 @@
       WORLD.WIDTH / 2,
       708
     );
-    // Pump counter & brief conveyor-reversal HUD message
+    // Pump counter, conveyor direction badge & brief reversal HUD message
     const cycleCount = state.activationCount % 3;
-    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
+    const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
+    ctx.fillStyle = "#dff4ff";
     ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = "right";
-    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+    ctx.fillText(`⇄ Lanes: ${dir0} / ${dir1}   •   Reverse: ${cycleCount}/3`, WORLD.WIDTH - 46, 36);
 
     if (state.conveyorNotice.timer > 0) {
       const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
@@ -1457,12 +1482,14 @@
         ctx.stroke();
       }
     }
-    // Pump counter & brief conveyor-reversal HUD message
+    // Pump counter, conveyor direction badge & brief reversal HUD message
     const cycleCount = state.activationCount % 3;
-    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
+    const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
+    ctx.fillStyle = "#dff4ff";
     ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = "right";
-    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+    ctx.fillText(`⇄ Lanes: ${dir0} / ${dir1}   •   Reverse: ${cycleCount}/3`, WORLD.WIDTH - 46, 36);
 
     if (state.conveyorNotice.timer > 0) {
       const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
@@ -1625,12 +1652,14 @@
       ctx.ellipse(b.x, b.y, 70 + pulse * 6, 48 + pulse * 4, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
-    // Pump counter & brief conveyor-reversal HUD message
+    // Pump counter, conveyor direction badge & brief reversal HUD message
     const cycleCount = state.activationCount % 3;
-    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
+    const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
+    ctx.fillStyle = "#dff4ff";
     ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = "right";
-    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+    ctx.fillText(`⇄ Lanes: ${dir0} / ${dir1}   •   Reverse: ${cycleCount}/3`, WORLD.WIDTH - 46, 36);
 
     if (state.conveyorNotice.timer > 0) {
       const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
@@ -1664,12 +1693,14 @@
     ctx.fillStyle = "rgba(155, 215, 235, 0.72)";
     ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
     ctx.fillText("FORGE DECK — PHASE 02", WORLD.WIDTH / 2, 76);
-    // Pump counter & brief conveyor-reversal HUD message
+    // Pump counter, conveyor direction badge & brief reversal HUD message
     const cycleCount = state.activationCount % 3;
-    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
+    const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
+    ctx.fillStyle = "#dff4ff";
     ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = "right";
-    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+    ctx.fillText(`⇄ Lanes: ${dir0} / ${dir1}   •   Reverse: ${cycleCount}/3`, WORLD.WIDTH - 46, 36);
 
     if (state.conveyorNotice.timer > 0) {
       const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
@@ -1843,12 +1874,14 @@
 
     drawBtn(VICTORY_BUTTONS.continue, "CONTINUE", true);
     drawBtn(VICTORY_BUTTONS.restart, "RESTART", false);
-    // Pump counter & brief conveyor-reversal HUD message
+    // Pump counter, conveyor direction badge & brief reversal HUD message
     const cycleCount = state.activationCount % 3;
-    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
+    const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
+    ctx.fillStyle = "#dff4ff";
     ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = "right";
-    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+    ctx.fillText(`⇄ Lanes: ${dir0} / ${dir1}   •   Reverse: ${cycleCount}/3`, WORLD.WIDTH - 46, 36);
 
     if (state.conveyorNotice.timer > 0) {
       const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
@@ -1908,12 +1941,14 @@
     ctx.beginPath();
     ctx.roundRect(barX, barY, fillW, barH, 4);
     ctx.fill();
-    // Pump counter & brief conveyor-reversal HUD message
+    // Pump counter, conveyor direction badge & brief reversal HUD message
     const cycleCount = state.activationCount % 3;
-    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
+    const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
+    ctx.fillStyle = "#dff4ff";
     ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = "right";
-    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+    ctx.fillText(`⇄ Lanes: ${dir0} / ${dir1}   •   Reverse: ${cycleCount}/3`, WORLD.WIDTH - 46, 36);
 
     if (state.conveyorNotice.timer > 0) {
       const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
