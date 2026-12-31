@@ -18,7 +18,18 @@
     EMBER_COUNT: 30,
     COMPRESS_DURATION: 0.24,
     COMPRESS_COOLDOWN: 0.28,
+    HEARTH_MIN_TEMP: 0,
+    HEARTH_MAX_TEMP: 100,
+    HEARTH_BOOST: 14,
   };
+
+  function createHearths() {
+    return [
+      { x: 300, y: 265, label: "PORT HEARTH", temp: 55, safeMin: 40, safeMax: 75, coolingRate: 4.5, surge: 0 },
+      { x: 640, y: 265, label: "MAIN HEARTH", temp: 58, safeMin: 40, safeMax: 75, coolingRate: 4.8, surge: 0 },
+      { x: 980, y: 265, label: "STARBOARD HEARTH", temp: 52, safeMin: 40, safeMax: 75, coolingRate: 4.5, surge: 0 },
+    ];
+  }
 
   const COMPRESS_BUTTON = {
     x: 520,
@@ -33,22 +44,6 @@
     { x: 640, y: 265, label: "MAIN HEARTH" },
     { x: 980, y: 265, label: "STARBOARD HEARTH" },
   ];
-
-  function createHearths() {
-    return HEARTH_POSITIONS.map((pos, idx) => ({
-      x: pos.x,
-      y: pos.y,
-      label: pos.label,
-      temperature: 52,
-      minTemp: 0,
-      maxTemp: 100,
-      safeMin: 35,
-      safeMax: 75,
-      coolingRate: 4.5 + idx * 0.4,
-      heatBoost: 14,
-      surge: 0,
-    }));
-  }
 
   const BLADDER_POSITIONS = [
     { x: 300, y: 600 },
@@ -189,7 +184,10 @@
     state.compressTimer = CONFIG.COMPRESS_DURATION;
     state.compressCooldown = CONFIG.COMPRESS_COOLDOWN;
 
-    hearth.temperature = Math.min(hearth.maxTemp, hearth.temperature + hearth.heatBoost);
+    hearth.temp = Math.max(
+      CONFIG.HEARTH_MIN_TEMP,
+      Math.min(CONFIG.HEARTH_MAX_TEMP, hearth.temp + CONFIG.HEARTH_BOOST)
+    );
     hearth.surge = 1;
 
     const b = BLADDER_POSITIONS[idx];
@@ -254,14 +252,14 @@
     state.compressTimer = Math.max(0, state.compressTimer - dt);
     state.compressCooldown = Math.max(0, state.compressCooldown - dt);
 
-    for (const hearth of state.hearths) {
+    for (const h of state.hearths) {
+      h.surge = Math.max(0, h.surge - dt * 1.8);
       if (state.phase === "ready") {
-        hearth.temperature = Math.max(
-          hearth.minTemp,
-          Math.min(hearth.maxTemp, hearth.temperature - hearth.coolingRate * dt)
+        h.temp = Math.max(
+          CONFIG.HEARTH_MIN_TEMP,
+          Math.min(CONFIG.HEARTH_MAX_TEMP, h.temp - h.coolingRate * dt)
         );
       }
-      hearth.surge = Math.max(0, hearth.surge - dt * 1.8);
     }
 
     for (let i = state.pipePuffs.length - 1; i >= 0; i--) {
@@ -502,19 +500,18 @@
       const h = state.hearths[i];
       const surge = h.surge;
       const isSelected = state.selectedHearth === i;
-      const tempRatio = (h.temperature - h.minTemp) / (h.maxTemp - h.minTemp);
+      const tempRatio = (h.temp - CONFIG.HEARTH_MIN_TEMP) / (CONFIG.HEARTH_MAX_TEMP - CONFIG.HEARTH_MIN_TEMP);
       const flicker = 0.85 + 0.15 * Math.sin(state.time * 7.5 + i * 2.1) + surge * 0.35;
 
       ctx.save();
-      // Warm forge radial glow scaled by temperature & surge
-      const glowRadius = (110 + tempRatio * 65) * flicker;
-      const glow = ctx.createRadialGradient(h.x, h.y + 5, 12, h.x, h.y + 5, glowRadius);
-      glow.addColorStop(0, `rgba(255, 145, 45, ${0.24 + tempRatio * 0.25 + surge * 0.28})`);
-      glow.addColorStop(0.5, "rgba(235, 85, 20, 0.14)");
+      // Warm forge radial glow
+      const glow = ctx.createRadialGradient(h.x, h.y + 5, 12, h.x, h.y + 5, 155 * flicker);
+      glow.addColorStop(0, `rgba(255, 145, 45, ${(0.22 + tempRatio * 0.32) + surge * 0.3})`);
+      glow.addColorStop(0.5, "rgba(235, 85, 20, 0.16)");
       glow.addColorStop(1, "rgba(235, 85, 20, 0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(h.x, h.y + 5, glowRadius, 0, Math.PI * 2);
+      ctx.arc(h.x, h.y + 5, 155 * flicker, 0, Math.PI * 2);
       ctx.fill();
 
       // Iron & brick hearth body
@@ -536,7 +533,7 @@
       ctx.fill();
 
       // Glowing ember bed & animated flame
-      const flameH = Math.max(8, 12 + tempRatio * 24 + Math.sin(state.time * 9 + i) * 4 + surge * 20);
+      const flameH = 10 + tempRatio * 24 + Math.sin(state.time * 9 + i) * 4 + surge * 20;
       const flameGrad = ctx.createLinearGradient(h.x, h.y + 32, h.x, h.y + 32 - flameH);
       flameGrad.addColorStop(0, "#ff5500");
       flameGrad.addColorStop(0.55, "#ffae22");
@@ -551,20 +548,19 @@
       ctx.fill();
 
       // Hearth label plate
-      ctx.fillStyle = "rgba(224, 198, 150, 0.78)";
+      ctx.fillStyle = "rgba(224, 198, 150, 0.85)";
       ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = "center";
       ctx.fillText(h.label, h.x, h.y - 82);
 
       // Temperature bar above hearth
-      const barW = 136;
-      const barH = 12;
+      const barW = 128;
+      const barH = 14;
       const barX = h.x - barW / 2;
-      const barY = h.y - 74;
+      const barY = h.y - 72;
 
-      // Bar background
-      ctx.fillStyle = "rgba(10, 18, 26, 0.88)";
-      ctx.strokeStyle = "rgba(140, 170, 190, 0.45)";
+      ctx.fillStyle = "#10161d";
+      ctx.strokeStyle = "#4c5a66";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.roundRect(barX, barY, barW, barH, 4);
@@ -572,35 +568,40 @@
       ctx.stroke();
 
       // Safe range highlight band
-      const safeStart = ((h.safeMin - h.minTemp) / (h.maxTemp - h.minTemp)) * barW;
-      const safeWidth = ((h.safeMax - h.safeMin) / (h.maxTemp - h.minTemp)) * barW;
-      ctx.fillStyle = "rgba(95, 210, 145, 0.22)";
-      ctx.fillRect(barX + safeStart, barY + 1, safeWidth, barH - 2);
+      const safeStart = barX + (h.safeMin / CONFIG.HEARTH_MAX_TEMP) * barW;
+      const safeWidth = ((h.safeMax - h.safeMin) / CONFIG.HEARTH_MAX_TEMP) * barW;
+      ctx.fillStyle = "rgba(95, 215, 140, 0.18)";
+      ctx.fillRect(safeStart, barY + 2, safeWidth, barH - 4);
 
-      // Temperature fill color based on safe range
-      let fillColor = "#42b8e0"; // cool
-      if (h.temperature > h.safeMax) fillColor = "#ff5c38"; // hot
-      else if (h.temperature >= h.safeMin) fillColor = "#ffb43b"; // safe
+      // Temperature fill
+      let fillColor = "#42b8e8"; // cool
+      if (h.temp > h.safeMax) fillColor = "#ff5a36"; // overheating
+      else if (h.temp >= h.safeMin) fillColor = "#ffb84d"; // safe forge heat
 
-      ctx.fillStyle = fillColor;
-      ctx.beginPath();
-      ctx.roundRect(barX + 1, barY + 1, Math.max(2, (barW - 2) * tempRatio), barH - 2, 3);
-      ctx.fill();
+      const fillW = Math.max(0, Math.min(barW - 4, tempRatio * (barW - 4)));
+      if (fillW > 0) {
+        ctx.fillStyle = fillColor;
+        ctx.beginPath();
+        ctx.roundRect(barX + 2, barY + 2, fillW, barH - 4, 2);
+        ctx.fill();
+      }
 
       // Safe range tick marks
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.65)";
+      ctx.strokeStyle = "rgba(220, 245, 230, 0.65)";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(barX + safeStart, barY - 2);
-      ctx.lineTo(barX + safeStart, barY + barH + 2);
-      ctx.moveTo(barX + safeStart + safeWidth, barY - 2);
-      ctx.lineTo(barX + safeStart + safeWidth, barY + barH + 2);
+      ctx.moveTo(safeStart, barY);
+      ctx.lineTo(safeStart, barY + barH);
+      ctx.moveTo(safeStart + safeWidth, barY);
+      ctx.lineTo(safeStart + safeWidth, barY + barH);
       ctx.stroke();
 
-      // Readable temperature number
-      ctx.fillStyle = "#f2f8fc";
-      ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(`${Math.round(h.temperature)}°  (${h.safeMin}–${h.safeMax}°)`, h.x, barY - 6);
+      // Readable numeric temperature readout
+      ctx.fillStyle = "#eef6ff";
+      ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.fillText(`${Math.round(h.temp)}°`, h.x, barY + 11);
+
       ctx.restore();
     }
 
