@@ -23,6 +23,7 @@
     HEARTH_MAX_TEMP: 100,
     HEARTH_BOOST: 14,
     LEVEL1_HOLD_TARGET: 3.0,
+    LEVEL2_HOLD_TARGET: 6.0,
   };
 
   const VICTORY_BUTTONS = {
@@ -41,11 +42,12 @@
     }));
   }
 
-  function createHearths() {
+  function createHearths(level = 1) {
+    const rate = level === 1 ? 1.6 : 3.4;
     return [
-      { x: 300, y: 265, label: "PORT HEARTH", temp: 52, safeMin: 40, safeMax: 75, coolingRate: 1.6, surge: 0 },
-      { x: 640, y: 265, label: "MAIN HEARTH", temp: 56, safeMin: 40, safeMax: 75, coolingRate: 1.6, surge: 0 },
-      { x: 980, y: 265, label: "STARBOARD HEARTH", temp: 34, safeMin: 40, safeMax: 75, coolingRate: 1.6, surge: 0 },
+      { x: 300, y: 265, label: "PORT HEARTH", temp: 52, safeMin: 40, safeMax: 75, coolingRate: rate, surge: 0 },
+      { x: 640, y: 265, label: "MAIN HEARTH", temp: 56, safeMin: 40, safeMax: 75, coolingRate: rate, surge: 0 },
+      { x: 980, y: 265, label: "STARBOARD HEARTH", temp: level === 1 ? 34 : 48, safeMin: 40, safeMax: 75, coolingRate: rate, surge: 0 },
     ];
   }
 
@@ -114,12 +116,14 @@
     pipePuffs: [],
     airPulses: [],
     feedbacks: [],
-    hearths: createHearths(),
+    hearths: createHearths(1),
     bladders: createBladders(),
     ballast: createBallast(),
     conveyors: createConveyorLanes(),
+    level: 1,
     activationCount: 0,
     conveyorNotice: { text: "", timer: 0 },
+    level2HoldTimer: 0,
     selectedHearth: 1, // Start at Main Hearth so selecting Bladder 1 is an active step
     hoveredBladder: -1,
     pressedBladder: -1,
@@ -213,20 +217,25 @@
     return -1;
   }
 
-  function resetLevel1() {
-    state.hearths = createHearths();
+  function startLevel(level) {
+    state.level = level;
+    state.hearths = createHearths(level);
     state.bladders = createBladders();
     state.ballast = createBallast();
+    if (level === 2) {
+      state.ballast.vx = 84;
+    }
     state.conveyors = createConveyorLanes();
     state.activationCount = 0;
     state.conveyorNotice.timer = 0;
+    state.level2HoldTimer = 0;
     state.selectedHearth = 1;
     state.player.x = BLADDER_POSITIONS[1].x - 86;
     state.player.targetX = BLADDER_POSITIONS[1].x - 86;
     state.airPulses = [];
     state.pipePuffs = [];
     state.feedbacks = [];
-    state.tutorial.step = 0;
+    state.tutorial.step = level === 1 ? 0 : 3;
     state.tutorial.readTimer = 0;
     state.tutorial.holdTimer = 0;
     state.tutorial.hint = "";
@@ -278,6 +287,20 @@
     bladder.phase = "compress";
     bladder.phaseTimer = CONFIG.COMPRESS_DURATION;
     bladder.cooldown = CONFIG.BLADDER_COOLDOWN;
+
+    // Level 2: non-fatal ballast interference if pumping while ballast is in danger zone
+    const b = state.ballast;
+    const inDangerZone =
+      state.level === 2 &&
+      b.x >= BALLAST_LANE.dangerX &&
+      b.x <= BALLAST_LANE.dangerX + BALLAST_LANE.dangerWidth;
+
+    if (inDangerZone) {
+      hearth.temp = Math.max(CONFIG.HEARTH_MIN_TEMP, hearth.temp - 8);
+      bladder.shakeTimer = 0.35;
+      addFeedback(bladder.x, bladder.y - 54, "BALLAST INTERFERENCE! -8°", "#ff785a");
+      return;
+    }
 
     hearth.temp = Math.max(
       CONFIG.HEARTH_MIN_TEMP,
@@ -457,24 +480,39 @@
         state.tutorial.hint = "All hearths are in the safe range!";
       }
 
-      if (state.tutorial.step === 2) {
-        state.tutorial.readTimer += dt;
-        if (state.tutorial.readTimer >= 2.8) {
-          state.tutorial.step = 3;
+      if (state.level === 1) {
+        if (state.tutorial.step === 2) {
+          state.tutorial.readTimer += dt;
+          if (state.tutorial.readTimer >= 2.8) {
+            state.tutorial.step = 3;
+          }
+        } else if (state.tutorial.step === 3) {
+          const allSafe = !coolHearth && !hotHearth;
+          if (allSafe) {
+            state.tutorial.holdTimer = Math.min(
+              CONFIG.LEVEL1_HOLD_TARGET,
+              state.tutorial.holdTimer + dt
+            );
+            if (state.tutorial.holdTimer >= CONFIG.LEVEL1_HOLD_TARGET) {
+              state.tutorial.step = 4;
+              state.phase = "victory";
+            }
+          } else {
+            state.tutorial.holdTimer = Math.max(0, state.tutorial.holdTimer - dt * 0.5);
+          }
         }
-      } else if (state.tutorial.step === 3) {
+      } else if (state.level === 2) {
         const allSafe = !coolHearth && !hotHearth;
         if (allSafe) {
-          state.tutorial.holdTimer = Math.min(
-            CONFIG.LEVEL1_HOLD_TARGET,
-            state.tutorial.holdTimer + dt
+          state.level2HoldTimer = Math.min(
+            CONFIG.LEVEL2_HOLD_TARGET,
+            state.level2HoldTimer + dt
           );
-          if (state.tutorial.holdTimer >= CONFIG.LEVEL1_HOLD_TARGET) {
-            state.tutorial.step = 4;
+          if (state.level2HoldTimer >= CONFIG.LEVEL2_HOLD_TARGET) {
             state.phase = "victory";
           }
         } else {
-          state.tutorial.holdTimer = Math.max(0, state.tutorial.holdTimer - dt * 0.5);
+          state.level2HoldTimer = Math.max(0, state.level2HoldTimer - dt * 0.4);
         }
       }
     }
@@ -1295,6 +1333,13 @@
     ctx.textBaseline = "middle";
     ctx.fillText("COMPRESS BELLOWS [SPACE]", btn.x + btn.width / 2, btn.y + btn.height / 2 + yOffset);
 
+    // Activation counter near bellows controls
+    const cycleCount = state.activationCount % 3;
+    ctx.fillStyle = "rgba(155, 225, 245, 0.88)";
+    ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = "left";
+    ctx.fillText(`Pumps: ${cycleCount}/3`, btn.x + btn.width + 16, btn.y + btn.height / 2);
+
     // Control hint bar
     ctx.fillStyle = "rgba(180, 225, 240, 0.78)";
     ctx.font = '500 12px "Segoe UI", system-ui, sans-serif';
@@ -1397,6 +1442,55 @@
   }
 
   function drawTutorialPanel() {
+    if (state.level === 2) {
+      const ratio = state.level2HoldTimer / CONFIG.LEVEL2_HOLD_TARGET;
+      const panelW = 680;
+      const panelH = 44;
+      const panelX = (WORLD.WIDTH - panelW) / 2;
+      const panelY = 92;
+
+      ctx.save();
+      ctx.fillStyle = "rgba(10, 26, 38, 0.88)";
+      ctx.strokeStyle = "#ffb84d";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(panelX, panelY, panelW, panelH, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#eef8ff";
+      ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(
+        "LEVEL 2: Keep all 3 hearths in the safe range (40°–75°) — avoid pumping during Ballast Crossing!",
+        WORLD.WIDTH / 2,
+        panelY + panelH / 2
+      );
+
+      const barW = 280;
+      const barH = 8;
+      const barX = (WORLD.WIDTH - barW) / 2;
+      const barY = panelY + panelH + 8;
+      ctx.fillStyle = "rgba(10, 26, 38, 0.85)";
+      ctx.beginPath();
+      ctx.roundRect(barX, barY, barW, barH, 4);
+      ctx.fill();
+      if (ratio > 0) {
+        ctx.fillStyle = "#66e0a3";
+        ctx.beginPath();
+        ctx.roundRect(barX, barY, Math.max(6, barW * ratio), barH, 4);
+        ctx.fill();
+      }
+      if (state.tutorial.hint) {
+        ctx.fillStyle = "#ffd98e";
+        ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+        ctx.fillText(state.tutorial.hint, WORLD.WIDTH / 2, barY + 20);
+      }
+      ctx.restore();
+      return;
+    }
+
     const steps = [
       "STEP 1/4: Click Bladder [1] or press 1 to select the Port Hearth.",
       "STEP 2/4: Press SPACE or click COMPRESS BELLOWS to pump air.",
@@ -1555,12 +1649,14 @@
     ctx.textAlign = "center";
     ctx.fillStyle = "#7ef2b8";
     ctx.font = '700 28px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText("LEVEL 1 COMPLETE!", WORLD.WIDTH / 2, cardY + 58);
+    ctx.fillText(`LEVEL ${state.level} COMPLETE!`, WORLD.WIDTH / 2, cardY + 58);
 
     ctx.fillStyle = "rgba(225, 242, 255, 0.88)";
     ctx.font = '500 15px "Segoe UI", system-ui, sans-serif';
     ctx.fillText(
-      "You balanced all three hearths in the safe forge range.",
+      state.level === 1
+        ? "You balanced all three hearths in the safe forge range."
+        : "You mastered the forge deck and avoided ballast interference!",
       WORLD.WIDTH / 2,
       cardY + 102
     );
@@ -1760,8 +1856,10 @@
       if (e.button !== 0) return;
       const { x, y } = clientToWorld(e.clientX, e.clientY);
       if (state.phase === "victory") {
-        if (hitTestRect(x, y, VICTORY_BUTTONS.continue) || hitTestRect(x, y, VICTORY_BUTTONS.restart)) {
-          resetLevel1();
+        if (hitTestRect(x, y, VICTORY_BUTTONS.continue)) {
+          startLevel(state.level === 1 ? 2 : 1);
+        } else if (hitTestRect(x, y, VICTORY_BUTTONS.restart)) {
+          startLevel(state.level);
         }
         return;
       }
