@@ -154,6 +154,10 @@
     },
   };
 
+  function easeOutCubic(t) {
+    return 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
+  }
+
   function randomRange(min, max) {
     return min + Math.random() * (max - min);
   }
@@ -637,8 +641,10 @@
   }
 
   function drawGalleonSuperstructure() {
-    // Distant upper hull ribs & railing behind the forge deck
+    // Distant upper hull ribs & railing behind the forge deck (subtle parallax)
     ctx.save();
+    const parallaxX = (WORLD.WIDTH * 0.5 - state.player.x) * 0.02;
+    ctx.translate(parallaxX, 0);
     ctx.fillStyle = "#0b1822";
     ctx.strokeStyle = "rgba(95, 165, 195, 0.14)";
     ctx.lineWidth = 2;
@@ -1174,9 +1180,9 @@
 
       let squash = 0;
       if (b.phase === "compress") {
-        squash = 1 - b.phaseTimer / CONFIG.COMPRESS_DURATION;
+        squash = easeOutCubic(1 - b.phaseTimer / CONFIG.COMPRESS_DURATION);
       } else if (b.phase === "release") {
-        squash = b.phaseTimer / CONFIG.RELEASE_DURATION;
+        squash = 1 - easeOutCubic(1 - b.phaseTimer / CONFIG.RELEASE_DURATION);
       }
 
       const shakeX = b.shakeTimer > 0 ? Math.sin(state.time * 55) * 5 : 0;
