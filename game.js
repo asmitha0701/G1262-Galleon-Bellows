@@ -69,10 +69,12 @@
     { x: 980, y: 600 },
   ];
 
-  const CONVEYOR_LANES = [
-    { y: 395, height: 42, speed: 48, dir: 1 },
-    { y: 475, height: 42, speed: 38, dir: -1 },
-  ];
+  function createConveyorLanes() {
+    return [
+      { y: 395, height: 42, speed: 48, dir: 1 },
+      { y: 475, height: 42, speed: 38, dir: -1 },
+    ];
+  }
 
   const BALLAST_LANE = {
     y: 416,
@@ -115,6 +117,9 @@
     hearths: createHearths(),
     bladders: createBladders(),
     ballast: createBallast(),
+    conveyors: createConveyorLanes(),
+    activationCount: 0,
+    conveyorNotice: { text: "", timer: 0 },
     selectedHearth: 1, // Start at Main Hearth so selecting Bladder 1 is an active step
     hoveredBladder: -1,
     pressedBladder: -1,
@@ -212,6 +217,9 @@
     state.hearths = createHearths();
     state.bladders = createBladders();
     state.ballast = createBallast();
+    state.conveyors = createConveyorLanes();
+    state.activationCount = 0;
+    state.conveyorNotice.timer = 0;
     state.selectedHearth = 1;
     state.player.x = BLADDER_POSITIONS[1].x - 86;
     state.player.targetX = BLADDER_POSITIONS[1].x - 86;
@@ -278,6 +286,16 @@
     hearth.surge = 1;
 
     addFeedback(bladder.x, bladder.y - 54, `AIR SURGE +${CONFIG.HEARTH_BOOST}°`, "#8cf0ff");
+
+    state.activationCount += 1;
+    if (state.activationCount % 3 === 0) {
+      for (const lane of state.conveyors) {
+        lane.dir *= -1;
+      }
+      state.ballast.vx *= -1;
+      state.conveyorNotice.text = "3rd BELLOWS PUMP — CONVEYORS REVERSED!";
+      state.conveyorNotice.timer = 2.2;
+    }
 
     if (state.tutorial.step === 1 && idx === 0) {
       state.tutorial.step = 2;
@@ -351,6 +369,7 @@
 
     // Smooth player movement & per-bladder state machine
     state.player.x += (state.player.targetX - state.player.x) * Math.min(1, dt * 12);
+    state.conveyorNotice.timer = Math.max(0, state.conveyorNotice.timer - dt);
 
     for (const b of state.bladders) {
       b.cooldown = Math.max(0, b.cooldown - dt);
@@ -495,6 +514,32 @@
       ctx.closePath();
       ctx.fill();
     }
+    // Pump counter & brief conveyor-reversal HUD message
+    const cycleCount = state.activationCount % 3;
+    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = "right";
+    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+
+    if (state.conveyorNotice.timer > 0) {
+      const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "rgba(12, 34, 48, 0.92)";
+      ctx.strokeStyle = "#7ce8ff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(WORLD.WIDTH / 2 - 220, 444, 440, 28, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#dff8ff";
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(state.conveyorNotice.text, WORLD.WIDTH / 2, 458);
+      ctx.restore();
+    }
     ctx.restore();
   }
 
@@ -534,6 +579,32 @@
       ctx.moveTo(rx, 0);
       ctx.quadraticCurveTo(rx + sway, 85, rx + (i % 2 === 0 ? 35 : -35), 150);
       ctx.stroke();
+    }
+    // Pump counter & brief conveyor-reversal HUD message
+    const cycleCount = state.activationCount % 3;
+    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = "right";
+    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+
+    if (state.conveyorNotice.timer > 0) {
+      const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "rgba(12, 34, 48, 0.92)";
+      ctx.strokeStyle = "#7ce8ff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(WORLD.WIDTH / 2 - 220, 444, 440, 28, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#dff8ff";
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(state.conveyorNotice.text, WORLD.WIDTH / 2, 458);
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -598,6 +669,32 @@
     ctx.beginPath();
     ctx.roundRect(36, deckTop, WORLD.WIDTH - 72, deckBottom - deckTop, 18);
     ctx.stroke();
+    // Pump counter & brief conveyor-reversal HUD message
+    const cycleCount = state.activationCount % 3;
+    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = "right";
+    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+
+    if (state.conveyorNotice.timer > 0) {
+      const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "rgba(12, 34, 48, 0.92)";
+      ctx.strokeStyle = "#7ce8ff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(WORLD.WIDTH / 2 - 220, 444, 440, 28, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#dff8ff";
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(state.conveyorNotice.text, WORLD.WIDTH / 2, 458);
+      ctx.restore();
+    }
     ctx.restore();
   }
 
@@ -640,12 +737,38 @@
         ctx.stroke();
       }
     }
+    // Pump counter & brief conveyor-reversal HUD message
+    const cycleCount = state.activationCount % 3;
+    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = "right";
+    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+
+    if (state.conveyorNotice.timer > 0) {
+      const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "rgba(12, 34, 48, 0.92)";
+      ctx.strokeStyle = "#7ce8ff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(WORLD.WIDTH / 2 - 220, 444, 440, 28, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#dff8ff";
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(state.conveyorNotice.text, WORLD.WIDTH / 2, 458);
+      ctx.restore();
+    }
     ctx.restore();
   }
 
   function drawConveyorLanes() {
     ctx.save();
-    for (const lane of CONVEYOR_LANES) {
+    for (const lane of state.conveyors) {
       const left = 110;
       const width = WORLD.WIDTH - 220;
 
@@ -671,16 +794,19 @@
         ctx.fillRect(x, lane.y + 5, 16, lane.height - 10);
       }
 
-      // Direction chevrons
-      ctx.strokeStyle = "rgba(216, 168, 84, 0.35)";
-      ctx.lineWidth = 2;
-      for (let x = left + 40; x < left + width - 30; x += 140) {
+      // Animated direction chevrons
+      const arrowSpacing = 120;
+      const arrowOffset = ((state.time * lane.speed * lane.dir) % arrowSpacing + arrowSpacing) % arrowSpacing;
+      ctx.strokeStyle =
+        state.conveyorNotice.timer > 0 ? "rgba(124, 232, 255, 0.85)" : "rgba(216, 168, 84, 0.55)";
+      ctx.lineWidth = 2.5;
+      for (let x = left - arrowSpacing + arrowOffset; x < left + width + arrowSpacing; x += arrowSpacing) {
         const cy = lane.y + lane.height * 0.5;
         const d = lane.dir;
         ctx.beginPath();
-        ctx.moveTo(x - 6 * d, cy - 7);
-        ctx.lineTo(x + 6 * d, cy);
-        ctx.lineTo(x - 6 * d, cy + 7);
+        ctx.moveTo(x - 7 * d, cy - 8);
+        ctx.lineTo(x + 7 * d, cy);
+        ctx.lineTo(x - 7 * d, cy + 8);
         ctx.stroke();
       }
       ctx.restore();
@@ -689,6 +815,32 @@
       ctx.fillStyle = "#9e7232";
       ctx.fillRect(left - 6, lane.y - 2, 12, lane.height + 4);
       ctx.fillRect(left + width - 6, lane.y - 2, 12, lane.height + 4);
+    }
+    // Pump counter & brief conveyor-reversal HUD message
+    const cycleCount = state.activationCount % 3;
+    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = "right";
+    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+
+    if (state.conveyorNotice.timer > 0) {
+      const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "rgba(12, 34, 48, 0.92)";
+      ctx.strokeStyle = "#7ce8ff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(WORLD.WIDTH / 2 - 220, 444, 440, 28, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#dff8ff";
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(state.conveyorNotice.text, WORLD.WIDTH / 2, 458);
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -751,6 +903,32 @@
     ctx.lineTo(b.radius - 4, 0);
     ctx.stroke();
 
+    // Pump counter & brief conveyor-reversal HUD message
+    const cycleCount = state.activationCount % 3;
+    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = "right";
+    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+
+    if (state.conveyorNotice.timer > 0) {
+      const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "rgba(12, 34, 48, 0.92)";
+      ctx.strokeStyle = "#7ce8ff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(WORLD.WIDTH / 2 - 220, 444, 440, 28, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#dff8ff";
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(state.conveyorNotice.text, WORLD.WIDTH / 2, 458);
+      ctx.restore();
+    }
     ctx.restore();
   }
 
@@ -1053,6 +1231,32 @@
     ctx.arc(5, -28, 6.5, 0, Math.PI * 2);
     ctx.fill();
 
+    // Pump counter & brief conveyor-reversal HUD message
+    const cycleCount = state.activationCount % 3;
+    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = "right";
+    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+
+    if (state.conveyorNotice.timer > 0) {
+      const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "rgba(12, 34, 48, 0.92)";
+      ctx.strokeStyle = "#7ce8ff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(WORLD.WIDTH / 2 - 220, 444, 440, 28, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#dff8ff";
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(state.conveyorNotice.text, WORLD.WIDTH / 2, 458);
+      ctx.restore();
+    }
     ctx.restore();
   }
 
@@ -1099,6 +1303,32 @@
       WORLD.WIDTH / 2,
       708
     );
+    // Pump counter & brief conveyor-reversal HUD message
+    const cycleCount = state.activationCount % 3;
+    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = "right";
+    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+
+    if (state.conveyorNotice.timer > 0) {
+      const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "rgba(12, 34, 48, 0.92)";
+      ctx.strokeStyle = "#7ce8ff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(WORLD.WIDTH / 2 - 220, 444, 440, 28, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#dff8ff";
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(state.conveyorNotice.text, WORLD.WIDTH / 2, 458);
+      ctx.restore();
+    }
     ctx.restore();
   }
 
@@ -1117,6 +1347,32 @@
         ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
         ctx.stroke();
       }
+    }
+    // Pump counter & brief conveyor-reversal HUD message
+    const cycleCount = state.activationCount % 3;
+    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = "right";
+    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+
+    if (state.conveyorNotice.timer > 0) {
+      const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "rgba(12, 34, 48, 0.92)";
+      ctx.strokeStyle = "#7ce8ff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(WORLD.WIDTH / 2 - 220, 444, 440, 28, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#dff8ff";
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(state.conveyorNotice.text, WORLD.WIDTH / 2, 458);
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -1208,6 +1464,32 @@
       ctx.ellipse(b.x, b.y, 70 + pulse * 6, 48 + pulse * 4, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
+    // Pump counter & brief conveyor-reversal HUD message
+    const cycleCount = state.activationCount % 3;
+    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = "right";
+    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+
+    if (state.conveyorNotice.timer > 0) {
+      const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "rgba(12, 34, 48, 0.92)";
+      ctx.strokeStyle = "#7ce8ff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(WORLD.WIDTH / 2 - 220, 444, 440, 28, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#dff8ff";
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(state.conveyorNotice.text, WORLD.WIDTH / 2, 458);
+      ctx.restore();
+    }
     ctx.restore();
   }
 
@@ -1221,6 +1503,32 @@
     ctx.fillStyle = "rgba(155, 215, 235, 0.72)";
     ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
     ctx.fillText("FORGE DECK — PHASE 02", WORLD.WIDTH / 2, 76);
+    // Pump counter & brief conveyor-reversal HUD message
+    const cycleCount = state.activationCount % 3;
+    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = "right";
+    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+
+    if (state.conveyorNotice.timer > 0) {
+      const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "rgba(12, 34, 48, 0.92)";
+      ctx.strokeStyle = "#7ce8ff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(WORLD.WIDTH / 2 - 220, 444, 440, 28, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#dff8ff";
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(state.conveyorNotice.text, WORLD.WIDTH / 2, 458);
+      ctx.restore();
+    }
     ctx.restore();
   }
 
@@ -1284,6 +1592,32 @@
 
     drawBtn(VICTORY_BUTTONS.continue, "CONTINUE", true);
     drawBtn(VICTORY_BUTTONS.restart, "RESTART", false);
+    // Pump counter & brief conveyor-reversal HUD message
+    const cycleCount = state.activationCount % 3;
+    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = "right";
+    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+
+    if (state.conveyorNotice.timer > 0) {
+      const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "rgba(12, 34, 48, 0.92)";
+      ctx.strokeStyle = "#7ce8ff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(WORLD.WIDTH / 2 - 220, 444, 440, 28, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#dff8ff";
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(state.conveyorNotice.text, WORLD.WIDTH / 2, 458);
+      ctx.restore();
+    }
     ctx.restore();
   }
 
@@ -1323,6 +1657,32 @@
     ctx.beginPath();
     ctx.roundRect(barX, barY, fillW, barH, 4);
     ctx.fill();
+    // Pump counter & brief conveyor-reversal HUD message
+    const cycleCount = state.activationCount % 3;
+    ctx.fillStyle = "rgba(165, 220, 240, 0.85)";
+    ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = "right";
+    ctx.fillText(`Conveyor Reverse: ${cycleCount}/3 pumps`, WORLD.WIDTH - 46, 36);
+
+    if (state.conveyorNotice.timer > 0) {
+      const alpha = Math.min(1, state.conveyorNotice.timer / 0.5);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "rgba(12, 34, 48, 0.92)";
+      ctx.strokeStyle = "#7ce8ff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(WORLD.WIDTH / 2 - 220, 444, 440, 28, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#dff8ff";
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(state.conveyorNotice.text, WORLD.WIDTH / 2, 458);
+      ctx.restore();
+    }
     ctx.restore();
   }
 
