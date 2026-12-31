@@ -260,6 +260,26 @@
     }
   }
 
+  function playGentleAlert() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!state.audioCtx) state.audioCtx = new AudioCtx();
+      const osc = state.audioCtx.createOscillator();
+      const gain = state.audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(520, state.audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.03, state.audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, state.audioCtx.currentTime + 0.14);
+      osc.connect(gain);
+      gain.connect(state.audioCtx.destination);
+      osc.start();
+      osc.stop(state.audioCtx.currentTime + 0.15);
+    } catch {
+      // Ignore audio errors if autoplay policy blocks it
+    }
+  }
+
   function addFeedback(x, y, text, color) {
     state.feedbacks.push({
       x,
@@ -288,17 +308,18 @@
     bladder.phaseTimer = CONFIG.COMPRESS_DURATION;
     bladder.cooldown = CONFIG.BLADDER_COOLDOWN;
 
-    // Level 2: non-fatal ballast interference if pumping while ballast is in danger zone
+    // Level 2: forgiving route-blockage check for the center hearth (idx === 1)
     const b = state.ballast;
-    const inDangerZone =
+    const isRouteBlocked =
       state.level === 2 &&
-      b.x >= BALLAST_LANE.dangerX &&
-      b.x <= BALLAST_LANE.dangerX + BALLAST_LANE.dangerWidth;
+      idx === 1 &&
+      b.x >= BALLAST_LANE.dangerX + 20 &&
+      b.x <= BALLAST_LANE.dangerX + BALLAST_LANE.dangerWidth - 20;
 
-    if (inDangerZone) {
-      hearth.temp = Math.max(CONFIG.HEARTH_MIN_TEMP, hearth.temp - 8);
-      bladder.shakeTimer = 0.35;
-      addFeedback(bladder.x, bladder.y - 54, "BALLAST INTERFERENCE! -8°", "#ff785a");
+    if (isRouteBlocked) {
+      bladder.shakeTimer = 0.25;
+      addFeedback(bladder.x, bladder.y - 54, "ROUTE BLOCKED — WAIT OR SWITCH!", "#ffd166");
+      state.tutorial.hint = "Center route blocked by ballast! Wait for it to pass or select Hearth [1] / [3].";
       return;
     }
 
@@ -463,7 +484,11 @@
       const dangerEnd = BALLAST_LANE.dangerX + BALLAST_LANE.dangerWidth;
       const distToDanger =
         b.x < dangerStart ? dangerStart - b.x : b.x > dangerEnd ? b.x - dangerEnd : 0;
+      const wasWarning = b.warningActive;
       b.warningActive = distToDanger <= BALLAST_LANE.warnDistance;
+      if (b.warningActive && !wasWarning && state.level === 2) {
+        playGentleAlert();
+      }
     }
 
     // Level 1 guided tutorial & objective progression
@@ -900,12 +925,21 @@
     ctx.lineWidth = 2;
     ctx.strokeRect(dzX, laneY - 19, dzW, 38);
 
-    // Warning marker when ballast approaches danger zone
+    // Warning marker & gentle route pulse when ballast approaches danger zone
     if (b.warningActive) {
       ctx.fillStyle = `rgba(255, 200, 75, ${0.65 + warnPulse * 0.35})`;
       ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = "center";
-      ctx.fillText("⚠ BALLAST CROSSING", dzX + dzW / 2, laneY - 26);
+      ctx.fillText("⚠ BALLAST CROSSING — CENTER ROUTE", dzX + dzW / 2, laneY - 26);
+
+      if (state.level === 2) {
+        ctx.strokeStyle = `rgba(255, 190, 75, ${0.25 + warnPulse * 0.45})`;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(640, 305);
+        ctx.lineTo(640, 560);
+        ctx.stroke();
+      }
     }
 
     // Lane end blockers
