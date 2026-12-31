@@ -4,18 +4,44 @@
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
 
-  const CONFIG = {
-    LOADING_DURATION: 1.4, // seconds
-    FADE_DURATION: 0.45,
-    BUBBLE_COUNT: 34,
-    MOTE_COUNT: 48,
-    KELP_COUNT: 14,
+  // Virtual coordinate space: all gameplay objects live inside 1280x720
+  const WORLD = {
+    WIDTH: 1280,
+    HEIGHT: 720,
   };
+
+  const CONFIG = {
+    LOADING_DURATION: 1.2,
+    FADE_DURATION: 0.4,
+    BUBBLE_COUNT: 28,
+    MOTE_COUNT: 42,
+    EMBER_COUNT: 30,
+  };
+
+  const HEARTH_POSITIONS = [
+    { x: 300, y: 265, label: "PORT HEARTH" },
+    { x: 640, y: 265, label: "MAIN HEARTH" },
+    { x: 980, y: 265, label: "STARBOARD HEARTH" },
+  ];
+
+  const BLADDER_POSITIONS = [
+    { x: 300, y: 600 },
+    { x: 640, y: 600 },
+    { x: 980, y: 600 },
+  ];
+
+  const CONVEYOR_LANES = [
+    { y: 395, height: 42, speed: 48, dir: 1 },
+    { y: 475, height: 42, speed: 38, dir: -1 },
+  ];
 
   const state = {
     width: 0,
     height: 0,
     dpr: 1,
+    scale: 1,
+    offsetX: 0,
+    offsetY: 0,
     time: 0,
     lastTimestamp: 0,
     loadingProgress: 0,
@@ -23,7 +49,7 @@
     fadeAlpha: 1,
     bubbles: [],
     motes: [],
-    kelp: [],
+    embers: [],
   };
 
   function randomRange(min, max) {
@@ -32,35 +58,39 @@
 
   function initEntities() {
     state.bubbles = Array.from({ length: CONFIG.BUBBLE_COUNT }, () => ({
-      x: Math.random(),
-      y: Math.random(),
-      radius: randomRange(1.5, 5.5),
-      speed: randomRange(0.03, 0.085),
-      wobbleAmp: randomRange(0.004, 0.014),
-      wobbleFreq: randomRange(1.2, 2.8),
+      x: randomRange(40, WORLD.WIDTH - 40),
+      y: randomRange(0, WORLD.HEIGHT),
+      radius: randomRange(2, 5.5),
+      speed: randomRange(22, 55),
+      wobbleAmp: randomRange(4, 12),
+      wobbleFreq: randomRange(1.2, 2.6),
       phase: randomRange(0, Math.PI * 2),
-      alpha: randomRange(0.18, 0.55),
+      alpha: randomRange(0.15, 0.45),
     }));
 
     state.motes = Array.from({ length: CONFIG.MOTE_COUNT }, () => ({
-      x: Math.random(),
-      y: Math.random(),
-      radius: randomRange(0.8, 2.4),
-      vx: randomRange(-0.008, 0.008),
-      vy: randomRange(-0.006, 0.006),
+      x: randomRange(0, WORLD.WIDTH),
+      y: randomRange(0, WORLD.HEIGHT),
+      radius: randomRange(1, 2.5),
+      vx: randomRange(-10, 10),
+      vy: randomRange(-8, 8),
       pulseSpeed: randomRange(1.0, 2.5),
       phase: randomRange(0, Math.PI * 2),
-      hue: Math.random() > 0.35 ? 185 : 42, // cyan bioluminescence or warm amber
+      hue: Math.random() > 0.3 ? 188 : 38,
     }));
 
-    state.kelp = Array.from({ length: CONFIG.KELP_COUNT }, (_, i) => ({
-      x: (i + 0.5) / CONFIG.KELP_COUNT + randomRange(-0.02, 0.02),
-      height: randomRange(0.08, 0.18),
-      segments: 5,
-      phase: randomRange(0, Math.PI * 2),
-      speed: randomRange(1.0, 1.8),
-      thickness: randomRange(3, 6),
-    }));
+    state.embers = Array.from({ length: CONFIG.EMBER_COUNT }, (_, i) => {
+      const hearth = HEARTH_POSITIONS[i % HEARTH_POSITIONS.length];
+      return {
+        hearthIndex: i % HEARTH_POSITIONS.length,
+        x: hearth.x + randomRange(-36, 36),
+        y: hearth.y + randomRange(-10, 15),
+        vy: randomRange(18, 42),
+        vx: randomRange(-12, 12),
+        life: randomRange(0, 1),
+        size: randomRange(1.5, 3.5),
+      };
+    });
   }
 
   function resize() {
@@ -71,7 +101,10 @@
 
     canvas.width = Math.floor(state.width * state.dpr);
     canvas.height = Math.floor(state.height * state.dpr);
-    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+
+    state.scale = Math.min(state.width / WORLD.WIDTH, state.height / WORLD.HEIGHT);
+    state.offsetX = (state.width - WORLD.WIDTH * state.scale) * 0.5;
+    state.offsetY = (state.height - WORLD.HEIGHT * state.scale) * 0.5;
   }
 
   function update(dt) {
@@ -91,283 +124,482 @@
 
     for (const b of state.bubbles) {
       b.y -= b.speed * dt;
-      if (b.y < -0.05) {
-        b.y = 1.05;
-        b.x = Math.random();
+      if (b.y < -20) {
+        b.y = WORLD.HEIGHT + 20;
+        b.x = randomRange(40, WORLD.WIDTH - 40);
       }
     }
 
     for (const m of state.motes) {
       m.x += m.vx * dt;
       m.y += m.vy * dt;
-      if (m.x < 0) m.x = 1;
-      if (m.x > 1) m.x = 0;
-      if (m.y < 0) m.y = 1;
-      if (m.y > 1) m.y = 0;
+      if (m.x < 0) m.x = WORLD.WIDTH;
+      if (m.x > WORLD.WIDTH) m.x = 0;
+      if (m.y < 0) m.y = WORLD.HEIGHT;
+      if (m.y > WORLD.HEIGHT) m.y = 0;
+    }
+
+    for (const e of state.embers) {
+      e.life += dt * 0.9;
+      e.x += (e.vx + Math.sin(state.time * 4 + e.life * 6) * 8) * dt;
+      e.y -= e.vy * dt;
+      if (e.life >= 1) {
+        const hearth = HEARTH_POSITIONS[e.hearthIndex];
+        e.life = 0;
+        e.x = hearth.x + randomRange(-32, 32);
+        e.y = hearth.y + randomRange(-8, 12);
+      }
     }
   }
 
-  function drawOceanBackground(w, h) {
-    const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, "#0a2a3f");
-    grad.addColorStop(0.45, "#061928");
+  function drawAbyssalBackdrop() {
+    const grad = ctx.createLinearGradient(0, 0, 0, WORLD.HEIGHT);
+    grad.addColorStop(0, "#082234");
+    grad.addColorStop(0.45, "#051624");
     grad.addColorStop(1, "#020910");
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(0, 0, WORLD.WIDTH, WORLD.HEIGHT);
 
-    // Subtle volumetric light shafts from the surface
+    // Subtle underwater light shafts
     ctx.save();
     for (let i = 0; i < 4; i++) {
-      const sway = Math.sin(state.time * 0.35 + i * 1.4) * 0.03;
-      const topX = w * (0.18 + i * 0.22 + sway);
-      const bottomX = topX + w * 0.14;
-      const rayGrad = ctx.createLinearGradient(topX, 0, bottomX, h * 0.85);
-      rayGrad.addColorStop(0, "rgba(110, 215, 245, 0.09)");
-      rayGrad.addColorStop(0.6, "rgba(65, 165, 200, 0.03)");
+      const sway = Math.sin(state.time * 0.35 + i * 1.3) * 28;
+      const topX = 210 + i * 280 + sway;
+      const rayGrad = ctx.createLinearGradient(topX, 0, topX + 120, 460);
+      rayGrad.addColorStop(0, "rgba(110, 215, 245, 0.08)");
       rayGrad.addColorStop(1, "rgba(10, 40, 60, 0)");
-
       ctx.fillStyle = rayGrad;
       ctx.beginPath();
-      ctx.moveTo(topX - w * 0.04, 0);
-      ctx.lineTo(topX + w * 0.06, 0);
-      ctx.lineTo(bottomX + w * 0.12, h * 0.88);
-      ctx.lineTo(bottomX - w * 0.08, h * 0.88);
+      ctx.moveTo(topX - 45, 0);
+      ctx.lineTo(topX + 65, 0);
+      ctx.lineTo(topX + 190, 460);
+      ctx.lineTo(topX - 10, 460);
       ctx.closePath();
       ctx.fill();
     }
     ctx.restore();
   }
 
-  function drawSunkenGalleon(w, h) {
-    const cx = w * 0.5;
-    const baseY = h * 0.84;
-    const scale = Math.min(w / 1280, h / 720) * 1.05;
-
+  function drawGalleonSuperstructure() {
+    // Distant upper hull ribs & railing behind the forge deck
     ctx.save();
-    ctx.translate(cx, baseY);
-    ctx.rotate(-0.06); // Slight list on the seabed
-    ctx.scale(scale, scale);
-
-    // Distant hull silhouette
-    ctx.fillStyle = "#04101a";
-    ctx.strokeStyle = "rgba(80, 160, 195, 0.16)";
+    ctx.fillStyle = "#0b1822";
+    ctx.strokeStyle = "rgba(95, 165, 195, 0.14)";
     ctx.lineWidth = 2;
 
+    // Upper bulwark silhouette
     ctx.beginPath();
-    ctx.moveTo(-260, -40);
-    ctx.quadraticCurveTo(-180, 45, 0, 50);
-    ctx.quadraticCurveTo(190, 45, 250, -55);
-    ctx.lineTo(220, -105);
-    ctx.lineTo(130, -90);
-    ctx.lineTo(115, -60);
-    ctx.lineTo(-140, -60);
-    ctx.lineTo(-185, -85);
-    ctx.lineTo(-245, -75);
+    ctx.moveTo(40, 145);
+    ctx.lineTo(1240, 145);
+    ctx.lineTo(1265, 215);
+    ctx.lineTo(15, 215);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Broken masts
-    ctx.strokeStyle = "#051420";
-    ctx.lineWidth = 9;
-    ctx.lineCap = "round";
-
-    // Main mast (snapped)
-    ctx.beginPath();
-    ctx.moveTo(-20, -60);
-    ctx.lineTo(-14, -230);
-    ctx.lineTo(8, -265);
-    ctx.stroke();
-
-    // Foremast
-    ctx.lineWidth = 7;
-    ctx.beginPath();
-    ctx.moveTo(-135, -60);
-    ctx.lineTo(-142, -175);
-    ctx.stroke();
-
-    // Mizzen mast
-    ctx.beginPath();
-    ctx.moveTo(135, -85);
-    ctx.lineTo(145, -185);
-    ctx.stroke();
-
-    // Crossbeams (yards)
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(-95, -180);
-    ctx.lineTo(65, -195);
-    ctx.moveTo(-185, -135);
-    ctx.lineTo(-95, -142);
-    ctx.stroke();
-
-    // Tattered sail silhouette
-    ctx.fillStyle = "rgba(8, 28, 42, 0.72)";
-    ctx.beginPath();
-    ctx.moveTo(-88, -180);
-    ctx.quadraticCurveTo(-15, -155, 58, -193);
-    ctx.quadraticCurveTo(35, -120, -12, -132);
-    ctx.quadraticCurveTo(-55, -110, -88, -180);
-    ctx.fill();
-
-    // Glowing portholes
-    const pulse = 0.55 + 0.45 * Math.sin(state.time * 1.8);
-    const portholeXs = [-115, -65, -15, 35, 85, 165, 195];
-    for (let i = 0; i < portholeXs.length; i++) {
-      const px = portholeXs[i];
-      const py = i >= 5 ? -72 : -22;
-      const glow = ctx.createRadialGradient(px, py, 1, px, py, 14);
-      glow.addColorStop(0, `rgba(255, 190, 95, ${0.55 * pulse})`);
-      glow.addColorStop(1, "rgba(255, 160, 60, 0)");
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(px, py, 14, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = `rgba(255, 215, 140, ${0.65 * pulse})`;
-      ctx.beginPath();
-      ctx.arc(px, py, 3.2, 0, Math.PI * 2);
-      ctx.fill();
+    // Vertical timber ribs
+    for (let x = 90; x <= 1190; x += 110) {
+      ctx.fillStyle = "#10212e";
+      ctx.fillRect(x - 8, 95, 16, 120);
+      ctx.strokeStyle = "rgba(120, 185, 210, 0.12)";
+      ctx.strokeRect(x - 8, 95, 16, 120);
     }
 
-    ctx.restore();
-  }
-
-  function drawSeabed(w, h) {
-    // Kelp silhouettes behind sand ridge
-    ctx.save();
-    for (const k of state.kelp) {
-      const baseX = k.x * w;
-      const baseY = h * 0.94;
-      const segH = (k.height * h) / k.segments;
-
-      ctx.strokeStyle = "rgba(7, 36, 42, 0.85)";
-      ctx.lineWidth = k.thickness;
-      ctx.lineCap = "round";
+    // Hanging rigging ropes
+    ctx.strokeStyle = "rgba(155, 128, 88, 0.42)";
+    ctx.lineWidth = 3;
+    const ropeAnchors = [140, 460, 820, 1140];
+    for (let i = 0; i < ropeAnchors.length; i++) {
+      const rx = ropeAnchors[i];
+      const sway = Math.sin(state.time * 1.1 + i) * 6;
       ctx.beginPath();
-      ctx.moveTo(baseX, baseY);
-
-      let px = baseX;
-      let py = baseY;
-      for (let s = 1; s <= k.segments; s++) {
-        const sway = Math.sin(state.time * k.speed + k.phase + s * 0.65) * (s * 4.5);
-        px = baseX + sway;
-        py = baseY - s * segH;
-        ctx.lineTo(px, py);
-      }
+      ctx.moveTo(rx, 0);
+      ctx.quadraticCurveTo(rx + sway, 85, rx + (i % 2 === 0 ? 35 : -35), 150);
       ctx.stroke();
     }
     ctx.restore();
-
-    // Sand floor
-    const sandGrad = ctx.createLinearGradient(0, h * 0.85, 0, h);
-    sandGrad.addColorStop(0, "#05141f");
-    sandGrad.addColorStop(1, "#02080e");
-    ctx.fillStyle = sandGrad;
-    ctx.beginPath();
-    ctx.moveTo(0, h * 0.9);
-    ctx.quadraticCurveTo(w * 0.25, h * 0.86, w * 0.52, h * 0.91);
-    ctx.quadraticCurveTo(w * 0.78, h * 0.95, w, h * 0.88);
-    ctx.lineTo(w, h);
-    ctx.lineTo(0, h);
-    ctx.closePath();
-    ctx.fill();
   }
 
-  function drawParticles(w, h) {
-    // Bioluminescent motes
+  function drawWoodenForgeDeck() {
+    const deckTop = 205;
+    const deckBottom = 695;
+
+    ctx.save();
+    // Main deck base
+    const deckGrad = ctx.createLinearGradient(0, deckTop, 0, deckBottom);
+    deckGrad.addColorStop(0, "#2c1c14");
+    deckGrad.addColorStop(0.5, "#3a2519");
+    deckGrad.addColorStop(1, "#20130d");
+    ctx.fillStyle = deckGrad;
+
+    ctx.beginPath();
+    ctx.roundRect(36, deckTop, WORLD.WIDTH - 72, deckBottom - deckTop, 18);
+    ctx.fill();
+
+    // Wooden planks
+    const plankHeight = 36;
+    ctx.strokeStyle = "rgba(12, 7, 4, 0.65)";
+    ctx.lineWidth = 2;
+    for (let y = deckTop + plankHeight; y < deckBottom; y += plankHeight) {
+      ctx.beginPath();
+      ctx.moveTo(40, y);
+      ctx.lineTo(WORLD.WIDTH - 40, y);
+      ctx.stroke();
+
+      // Subtle highlight along plank top edge
+      ctx.strokeStyle = "rgba(255, 195, 130, 0.05)";
+      ctx.beginPath();
+      ctx.moveTo(40, y + 2);
+      ctx.lineTo(WORLD.WIDTH - 40, y + 2);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(12, 7, 4, 0.65)";
+    }
+
+    // Staggered plank joints & iron nails
+    for (let row = 0; row < 13; row++) {
+      const y = deckTop + row * plankHeight;
+      const offset = (row % 2) * 95;
+      for (let x = 140 + offset; x < WORLD.WIDTH - 90; x += 210) {
+        ctx.strokeStyle = "rgba(12, 7, 4, 0.65)";
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, Math.min(y + plankHeight, deckBottom));
+        ctx.stroke();
+
+        ctx.fillStyle = "rgba(20, 14, 10, 0.75)";
+        ctx.beginPath();
+        ctx.arc(x - 8, y + 10, 2.2, 0, Math.PI * 2);
+        ctx.arc(x - 8, y + 26, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Brass-trimmed deck border
+    ctx.strokeStyle = "#8a6230";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(36, deckTop, WORLD.WIDTH - 72, deckBottom - deckTop, 18);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawBrassPipes() {
+    ctx.save();
+    for (let i = 0; i < HEARTH_POSITIONS.length; i++) {
+      const h = HEARTH_POSITIONS[i];
+      const b = BLADDER_POSITIONS[i];
+
+      // Pipe shadow
+      ctx.strokeStyle = "rgba(0, 0, 0, 0.45)";
+      ctx.lineWidth = 18;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y - 38);
+      ctx.lineTo(h.x, h.y + 42);
+      ctx.stroke();
+
+      // Main brass pipe
+      const pipeGrad = ctx.createLinearGradient(h.x - 10, 0, h.x + 10, 0);
+      pipeGrad.addColorStop(0, "#704d1f");
+      pipeGrad.addColorStop(0.45, "#d8a854");
+      pipeGrad.addColorStop(1, "#5c3d16");
+      ctx.strokeStyle = pipeGrad;
+      ctx.lineWidth = 12;
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y - 40);
+      ctx.lineTo(h.x, h.y + 40);
+      ctx.stroke();
+
+      // Pipe flanges
+      const flangeYs = [345, 535];
+      for (const fy of flangeYs) {
+        ctx.fillStyle = "#b8873d";
+        ctx.strokeStyle = "#3a250d";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(h.x - 12, fy - 5, 24, 10, 3);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawConveyorLanes() {
+    ctx.save();
+    for (const lane of CONVEYOR_LANES) {
+      const left = 110;
+      const width = WORLD.WIDTH - 220;
+
+      // Lane trough
+      ctx.fillStyle = "#161b21";
+      ctx.strokeStyle = "#5b6773";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(left, lane.y, width, lane.height, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      // Animated conveyor slats
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(left + 3, lane.y + 3, width - 6, lane.height - 6, 6);
+      ctx.clip();
+
+      const spacing = 36;
+      const offset = ((state.time * lane.speed * lane.dir) % spacing + spacing) % spacing;
+      ctx.fillStyle = "#2b333c";
+      for (let x = left - spacing + offset; x < left + width + spacing; x += spacing) {
+        ctx.fillRect(x, lane.y + 5, 16, lane.height - 10);
+      }
+
+      // Direction chevrons
+      ctx.strokeStyle = "rgba(216, 168, 84, 0.35)";
+      ctx.lineWidth = 2;
+      for (let x = left + 40; x < left + width - 30; x += 140) {
+        const cy = lane.y + lane.height * 0.5;
+        const d = lane.dir;
+        ctx.beginPath();
+        ctx.moveTo(x - 6 * d, cy - 7);
+        ctx.lineTo(x + 6 * d, cy);
+        ctx.lineTo(x - 6 * d, cy + 7);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Brass end caps
+      ctx.fillStyle = "#9e7232";
+      ctx.fillRect(left - 6, lane.y - 2, 12, lane.height + 4);
+      ctx.fillRect(left + width - 6, lane.y - 2, 12, lane.height + 4);
+    }
+    ctx.restore();
+  }
+
+  function drawHearths() {
+    for (let i = 0; i < HEARTH_POSITIONS.length; i++) {
+      const h = HEARTH_POSITIONS[i];
+      const flicker = 0.85 + 0.15 * Math.sin(state.time * 7.5 + i * 2.1);
+
+      ctx.save();
+      // Warm forge radial glow
+      const glow = ctx.createRadialGradient(h.x, h.y + 5, 12, h.x, h.y + 5, 155 * flicker);
+      glow.addColorStop(0, "rgba(255, 145, 45, 0.42)");
+      glow.addColorStop(0.5, "rgba(235, 85, 20, 0.16)");
+      glow.addColorStop(1, "rgba(235, 85, 20, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y + 5, 155 * flicker, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Iron & brick hearth body
+      ctx.fillStyle = "#262224";
+      ctx.strokeStyle = "#5c4d45";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(h.x - 64, h.y - 48, 128, 92, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      // Hearth arch opening
+      ctx.fillStyle = "#120806";
+      ctx.beginPath();
+      ctx.arc(h.x, h.y + 12, 36, Math.PI, 0);
+      ctx.lineTo(h.x + 36, h.y + 34);
+      ctx.lineTo(h.x - 36, h.y + 34);
+      ctx.closePath();
+      ctx.fill();
+
+      // Glowing ember bed & animated flame
+      const flameH = 26 + Math.sin(state.time * 9 + i) * 5;
+      const flameGrad = ctx.createLinearGradient(h.x, h.y + 32, h.x, h.y + 32 - flameH);
+      flameGrad.addColorStop(0, "#ff5500");
+      flameGrad.addColorStop(0.55, "#ffae22");
+      flameGrad.addColorStop(1, "#fff1a8");
+      ctx.fillStyle = flameGrad;
+
+      ctx.beginPath();
+      ctx.moveTo(h.x - 24, h.y + 32);
+      ctx.quadraticCurveTo(h.x - 14, h.y + 32 - flameH * 0.9, h.x, h.y + 32 - flameH);
+      ctx.quadraticCurveTo(h.x + 14, h.y + 32 - flameH * 0.9, h.x + 24, h.y + 32);
+      ctx.closePath();
+      ctx.fill();
+
+      // Hearth label plate
+      ctx.fillStyle = "rgba(224, 198, 150, 0.72)";
+      ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.fillText(h.label, h.x, h.y - 56);
+      ctx.restore();
+    }
+
+    // Rising hearth embers
+    for (const e of state.embers) {
+      const alpha = (1 - e.life) * 0.85;
+      ctx.fillStyle = `rgba(255, 185, 70, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, e.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawAirBladders() {
+    for (let i = 0; i < BLADDER_POSITIONS.length; i++) {
+      const b = BLADDER_POSITIONS[i];
+      const breathe = 1 + Math.sin(state.time * 2.2 + i * 1.4) * 0.045;
+
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.scale(breathe, 2 - breathe);
+
+      // Leather bellows body
+      const bodyGrad = ctx.createRadialGradient(0, -8, 8, 0, 0, 56);
+      bodyGrad.addColorStop(0, "#754b2c");
+      bodyGrad.addColorStop(1, "#3d2414");
+      ctx.fillStyle = bodyGrad;
+      ctx.strokeStyle = "#1c1008";
+      ctx.lineWidth = 3;
+
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 54, 34, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Ribbed leather folds
+      ctx.strokeStyle = "rgba(255, 205, 150, 0.16)";
+      ctx.lineWidth = 2;
+      for (const rx of [-24, 0, 24]) {
+        ctx.beginPath();
+        ctx.moveTo(rx, -26);
+        ctx.lineTo(rx, 26);
+        ctx.stroke();
+      }
+
+      // Brass nozzle collar
+      ctx.fillStyle = "#c89646";
+      ctx.strokeStyle = "#3a250d";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-16, -42, 32, 12, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }
+
+  function drawRopesAndProps() {
+    // Coiled ropes on deck corners
+    const coils = [
+      { x: 108, y: 632 },
+      { x: 1172, y: 632 },
+    ];
+    ctx.save();
+    for (const c of coils) {
+      for (let r = 24; r >= 8; r -= 6) {
+        ctx.strokeStyle = r % 12 === 0 ? "#8f6f47" : "#735736";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawWaterAmbience() {
     for (const m of state.motes) {
       const pulse = 0.4 + 0.6 * Math.sin(state.time * m.pulseSpeed + m.phase);
-      const x = m.x * w;
-      const y = m.y * h;
-      ctx.fillStyle = `hsla(${m.hue}, 85%, 70%, ${0.35 * pulse})`;
+      ctx.fillStyle = `hsla(${m.hue}, 85%, 70%, ${0.28 * pulse})`;
       ctx.beginPath();
-      ctx.arc(x, y, m.radius, 0, Math.PI * 2);
+      ctx.arc(m.x, m.y, m.radius, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Rising bubbles
     for (const b of state.bubbles) {
-      const x = (b.x + Math.sin(state.time * b.wobbleFreq + b.phase) * b.wobbleAmp) * w;
-      const y = b.y * h;
+      const x = b.x + Math.sin(state.time * b.wobbleFreq + b.phase) * b.wobbleAmp;
       ctx.strokeStyle = `rgba(175, 235, 255, ${b.alpha})`;
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.arc(x, y, b.radius, 0, Math.PI * 2);
+      ctx.arc(x, b.y, b.radius, 0, Math.PI * 2);
       ctx.stroke();
-
-      ctx.fillStyle = `rgba(220, 248, 255, ${b.alpha * 0.5})`;
-      ctx.beginPath();
-      ctx.arc(x - b.radius * 0.3, y - b.radius * 0.3, b.radius * 0.28, 0, Math.PI * 2);
-      ctx.fill();
     }
   }
 
-  function drawTitleBanner(w, h) {
+  function drawTitleHeader() {
     ctx.save();
     ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(235, 245, 255, 0.9)";
+    ctx.font = '700 28px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText("G1262: GALLEON BELLOWS", WORLD.WIDTH / 2, 54);
 
-    ctx.fillStyle = "rgba(224, 244, 255, 0.92)";
-    ctx.font = `700 ${Math.max(24, Math.min(44, w * 0.036))}px "Segoe UI", system-ui, sans-serif`;
-    ctx.fillText("G1262: GALLEON BELLOWS", w / 2, h * 0.18);
-
-    ctx.fillStyle = "rgba(130, 205, 230, 0.72)";
-    ctx.font = `500 ${Math.max(12, Math.min(16, w * 0.014))}px "Segoe UI", system-ui, sans-serif`;
-    ctx.fillText("PHASE 01 — ENGINE FOUNDATION READY", w / 2, h * 0.18 + 30);
-
+    ctx.fillStyle = "rgba(155, 215, 235, 0.72)";
+    ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText("FORGE DECK — PHASE 02", WORLD.WIDTH / 2, 76);
     ctx.restore();
   }
 
-  function drawLoadingOverlay(w, h) {
+  function drawLoadingOverlay() {
     if (state.phase === "ready") return;
 
     ctx.save();
+    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
     ctx.globalAlpha = state.fadeAlpha;
-
     ctx.fillStyle = "#030b12";
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(0, 0, state.width, state.height);
 
-    const barW = Math.min(340, w * 0.65);
+    const barW = Math.min(340, state.width * 0.65);
     const barH = 8;
-    const barX = (w - barW) / 2;
-    const barY = h * 0.54;
+    const barX = (state.width - barW) / 2;
+    const barY = state.height * 0.54;
 
     ctx.textAlign = "center";
     ctx.fillStyle = "#dff4ff";
-    ctx.font = `700 ${Math.max(22, Math.min(38, w * 0.032))}px "Segoe UI", system-ui, sans-serif`;
-    ctx.fillText("G1262: GALLEON BELLOWS", w / 2, h * 0.44);
+    ctx.font = `700 ${Math.max(22, Math.min(38, state.width * 0.032))}px "Segoe UI", system-ui, sans-serif`;
+    ctx.fillText("G1262: GALLEON BELLOWS", state.width / 2, state.height * 0.44);
 
     ctx.fillStyle = "rgba(130, 205, 230, 0.75)";
-    ctx.font = `500 13px "Segoe UI", system-ui, sans-serif`;
-    ctx.fillText("Diving to the wreck...", w / 2, h * 0.49);
+    ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText("Stoking the sunken forge...", state.width / 2, state.height * 0.49);
 
-    // Progress track
     ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
     ctx.beginPath();
     ctx.roundRect(barX, barY, barW, barH, 4);
     ctx.fill();
 
-    // Progress fill
     const fillW = Math.max(8, barW * state.loadingProgress);
     const fillGrad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
-    fillGrad.addColorStop(0, "#2aa8cc");
-    fillGrad.addColorStop(1, "#7ce8ff");
+    fillGrad.addColorStop(0, "#d97b29");
+    fillGrad.addColorStop(1, "#ffd07a");
     ctx.fillStyle = fillGrad;
     ctx.beginPath();
     ctx.roundRect(barX, barY, fillW, barH, 4);
     ctx.fill();
-
     ctx.restore();
   }
 
   function render() {
-    const { width: w, height: h } = state;
-    drawOceanBackground(w, h);
-    drawSunkenGalleon(w, h);
-    drawSeabed(w, h);
-    drawParticles(w, h);
-    drawTitleBanner(w, h);
-    drawLoadingOverlay(w, h);
+    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+    ctx.fillStyle = "#020910";
+    ctx.fillRect(0, 0, state.width, state.height);
+
+    // Apply uniform virtual-world scaling so all objects stay inside the screen
+    ctx.save();
+    ctx.translate(state.offsetX, state.offsetY);
+    ctx.scale(state.scale, state.scale);
+
+    drawAbyssalBackdrop();
+    drawGalleonSuperstructure();
+    drawWoodenForgeDeck();
+    drawBrassPipes();
+    drawConveyorLanes();
+    drawHearths();
+    drawAirBladders();
+    drawRopesAndProps();
+    drawWaterAmbience();
+    drawTitleHeader();
+
+    ctx.restore();
+    drawLoadingOverlay();
   }
 
   function loop(timestamp) {
