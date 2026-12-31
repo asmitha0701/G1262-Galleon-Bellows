@@ -16,6 +16,16 @@
     BUBBLE_COUNT: 28,
     MOTE_COUNT: 42,
     EMBER_COUNT: 30,
+    COMPRESS_DURATION: 0.24,
+    COMPRESS_COOLDOWN: 0.28,
+  };
+
+  const COMPRESS_BUTTON = {
+    x: 520,
+    y: 652,
+    width: 240,
+    height: 44,
+    radius: 10,
   };
 
   const HEARTH_POSITIONS = [
@@ -50,6 +60,20 @@
     bubbles: [],
     motes: [],
     embers: [],
+    pipePuffs: [],
+    selectedHearth: 0, // 0, 1, 2
+    hoveredBladder: -1,
+    pressedBladder: -1,
+    hoveredButton: false,
+    pressedButton: false,
+    compressTimer: 0,
+    compressCooldown: 0,
+    hearthSurge: [0, 0, 0],
+    player: {
+      x: BLADDER_POSITIONS[0].x - 86,
+      targetX: BLADDER_POSITIONS[0].x - 86,
+      y: 590,
+    },
   };
 
   function randomRange(min, max) {
@@ -107,6 +131,61 @@
     state.offsetY = (state.height - WORLD.HEIGHT * state.scale) * 0.5;
   }
 
+  function clientToWorld(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const x = (clientX - rect.left - state.offsetX) / state.scale;
+    const y = (clientY - rect.top - state.offsetY) / state.scale;
+    return { x, y };
+  }
+
+  function hitTestBladder(wx, wy) {
+    for (let i = 0; i < BLADDER_POSITIONS.length; i++) {
+      const b = BLADDER_POSITIONS[i];
+      const dx = (wx - b.x) / 62;
+      const dy = (wy - b.y) / 44;
+      if (dx * dx + dy * dy <= 1) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  function hitTestButton(wx, wy) {
+    return (
+      wx >= COMPRESS_BUTTON.x &&
+      wx <= COMPRESS_BUTTON.x + COMPRESS_BUTTON.width &&
+      wy >= COMPRESS_BUTTON.y &&
+      wy <= COMPRESS_BUTTON.y + COMPRESS_BUTTON.height
+    );
+  }
+
+  function selectHearth(index) {
+    if (index < 0 || index >= HEARTH_POSITIONS.length) return;
+    state.selectedHearth = index;
+    state.player.targetX = BLADDER_POSITIONS[index].x - 86;
+  }
+
+  function triggerCompress() {
+    if (state.phase !== "ready" || state.compressCooldown > 0) return;
+
+    const idx = state.selectedHearth;
+    state.compressTimer = CONFIG.COMPRESS_DURATION;
+    state.compressCooldown = CONFIG.COMPRESS_COOLDOWN;
+    state.hearthSurge[idx] = 1;
+
+    const b = BLADDER_POSITIONS[idx];
+    for (let i = 0; i < 6; i++) {
+      state.pipePuffs.push({
+        x: b.x + randomRange(-5, 5),
+        y: b.y - 45 - i * 10,
+        vy: randomRange(320, 400),
+        life: 0,
+        maxLife: 0.72,
+        size: randomRange(3, 6),
+      });
+    }
+  }
+
   function update(dt) {
     state.time += dt;
 
@@ -148,6 +227,24 @@
         e.life = 0;
         e.x = hearth.x + randomRange(-32, 32);
         e.y = hearth.y + randomRange(-8, 12);
+      }
+    }
+
+    // Smooth player movement & compression timers
+    state.player.x += (state.player.targetX - state.player.x) * Math.min(1, dt * 12);
+    state.compressTimer = Math.max(0, state.compressTimer - dt);
+    state.compressCooldown = Math.max(0, state.compressCooldown - dt);
+
+    for (let i = 0; i < state.hearthSurge.length; i++) {
+      state.hearthSurge[i] = Math.max(0, state.hearthSurge[i] - dt * 1.8);
+    }
+
+    for (let i = state.pipePuffs.length - 1; i >= 0; i--) {
+      const p = state.pipePuffs[i];
+      p.life += dt;
+      p.y -= p.vy * dt;
+      if (p.life >= p.maxLife || p.y < 285) {
+        state.pipePuffs.splice(i, 1);
       }
     }
   }
@@ -378,12 +475,14 @@
   function drawHearths() {
     for (let i = 0; i < HEARTH_POSITIONS.length; i++) {
       const h = HEARTH_POSITIONS[i];
-      const flicker = 0.85 + 0.15 * Math.sin(state.time * 7.5 + i * 2.1);
+      const surge = state.hearthSurge[i];
+      const isSelected = state.selectedHearth === i;
+      const flicker = 0.85 + 0.15 * Math.sin(state.time * 7.5 + i * 2.1) + surge * 0.35;
 
       ctx.save();
       // Warm forge radial glow
       const glow = ctx.createRadialGradient(h.x, h.y + 5, 12, h.x, h.y + 5, 155 * flicker);
-      glow.addColorStop(0, "rgba(255, 145, 45, 0.42)");
+      glow.addColorStop(0, `rgba(255, 145, 45, ${0.42 + surge * 0.32})`);
       glow.addColorStop(0.5, "rgba(235, 85, 20, 0.16)");
       glow.addColorStop(1, "rgba(235, 85, 20, 0)");
       ctx.fillStyle = glow;
@@ -393,8 +492,8 @@
 
       // Iron & brick hearth body
       ctx.fillStyle = "#262224";
-      ctx.strokeStyle = "#5c4d45";
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = isSelected ? "#ffb84d" : "#5c4d45";
+      ctx.lineWidth = isSelected ? 4 : 3;
       ctx.beginPath();
       ctx.roundRect(h.x - 64, h.y - 48, 128, 92, 12);
       ctx.fill();
@@ -410,7 +509,7 @@
       ctx.fill();
 
       // Glowing ember bed & animated flame
-      const flameH = 26 + Math.sin(state.time * 9 + i) * 5;
+      const flameH = 26 + Math.sin(state.time * 9 + i) * 5 + surge * 20;
       const flameGrad = ctx.createLinearGradient(h.x, h.y + 32, h.x, h.y + 32 - flameH);
       flameGrad.addColorStop(0, "#ff5500");
       flameGrad.addColorStop(0.55, "#ffae22");
@@ -445,18 +544,40 @@
   function drawAirBladders() {
     for (let i = 0; i < BLADDER_POSITIONS.length; i++) {
       const b = BLADDER_POSITIONS[i];
-      const breathe = 1 + Math.sin(state.time * 2.2 + i * 1.4) * 0.045;
+      const isSelected = state.selectedHearth === i;
+      const isHovered = state.hoveredBladder === i;
+      const isPressed = state.pressedBladder === i;
+      const isCompressing = isSelected && state.compressTimer > 0;
+
+      const compressRatio = isCompressing
+        ? Math.sin((state.compressTimer / CONFIG.COMPRESS_DURATION) * Math.PI)
+        : 0;
+
+      const breathe = 1 + Math.sin(state.time * 2.2 + i * 1.4) * 0.04;
+      const scaleX = (isPressed ? 1.06 : breathe) + compressRatio * 0.16;
+      const scaleY = (isPressed ? 0.92 : 2 - breathe) - compressRatio * 0.28;
 
       ctx.save();
-      ctx.translate(b.x, b.y);
-      ctx.scale(breathe, 2 - breathe);
+      ctx.translate(b.x, b.y + compressRatio * 8);
+
+      // Selection / hover halo
+      if (isSelected || isHovered) {
+        ctx.strokeStyle = isSelected ? "rgba(255, 195, 85, 0.85)" : "rgba(130, 220, 255, 0.6)";
+        ctx.lineWidth = isSelected ? 3 : 2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 62, 41, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.save();
+      ctx.scale(scaleX, scaleY);
 
       // Leather bellows body
       const bodyGrad = ctx.createRadialGradient(0, -8, 8, 0, 0, 56);
-      bodyGrad.addColorStop(0, "#754b2c");
+      bodyGrad.addColorStop(0, isHovered ? "#8c5b37" : "#754b2c");
       bodyGrad.addColorStop(1, "#3d2414");
       ctx.fillStyle = bodyGrad;
-      ctx.strokeStyle = "#1c1008";
+      ctx.strokeStyle = isSelected ? "#ffb84d" : "#1c1008";
       ctx.lineWidth = 3;
 
       ctx.beginPath();
@@ -484,7 +605,131 @@
       ctx.stroke();
 
       ctx.restore();
+
+      // Keybind badge [1], [2], [3]
+      ctx.fillStyle = isSelected ? "#ffb84d" : "rgba(220, 235, 245, 0.78)";
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.fillText(`[${i + 1}]`, 0, 50);
+
+      ctx.restore();
     }
+
+    // Air puffs shooting up brass pipes
+    for (const p of state.pipePuffs) {
+      const alpha = 1 - p.life / p.maxLife;
+      ctx.fillStyle = `rgba(190, 240, 255, ${alpha * 0.75})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawPlayerOperator() {
+    const px = state.player.x;
+    const py = state.player.y;
+    const compressRatio =
+      state.compressTimer > 0
+        ? Math.sin((state.compressTimer / CONFIG.COMPRESS_DURATION) * Math.PI)
+        : 0;
+    const bob = Math.sin(state.time * 3.2) * 2.5 + compressRatio * 8;
+
+    ctx.save();
+    ctx.translate(px, py + bob);
+
+    // Shadow on deck
+    ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+    ctx.beginPath();
+    ctx.ellipse(0, 34 - bob, 22, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Boots
+    ctx.fillStyle = "#261a12";
+    ctx.fillRect(-13, 18, 10, 14);
+    ctx.fillRect(3, 18, 10, 14);
+
+    // Torso / diving suit + leather apron
+    ctx.fillStyle = "#2e4856";
+    ctx.strokeStyle = "#121f26";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(-16, -16, 32, 36, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#6e4628";
+    ctx.fillRect(-11, -10, 22, 24);
+
+    // Reaching arm toward the bladder
+    ctx.strokeStyle = "#3a5a6b";
+    ctx.lineWidth = 8;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(12, -6);
+    ctx.lineTo(36, 4 + compressRatio * 10);
+    ctx.stroke();
+
+    // Brass diving helmet
+    ctx.fillStyle = "#c89646";
+    ctx.strokeStyle = "#4d3210";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, -28, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing visor
+    ctx.fillStyle = "#7be3ff";
+    ctx.beginPath();
+    ctx.arc(5, -28, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawControlsHUD() {
+    const btn = COMPRESS_BUTTON;
+    const isCooldown = state.compressCooldown > 0;
+    const isPressed = state.pressedButton || state.compressTimer > 0;
+
+    ctx.save();
+    // Main on-screen Compress button
+    const yOffset = isPressed ? 2 : 0;
+    const btnGrad = ctx.createLinearGradient(btn.x, btn.y, btn.x, btn.y + btn.height);
+    if (isPressed) {
+      btnGrad.addColorStop(0, "#b85d19");
+      btnGrad.addColorStop(1, "#8c4210");
+    } else if (state.hoveredButton) {
+      btnGrad.addColorStop(0, "#f0963c");
+      btnGrad.addColorStop(1, "#c8681f");
+    } else {
+      btnGrad.addColorStop(0, "#d97b29");
+      btnGrad.addColorStop(1, "#a85214");
+    }
+
+    ctx.fillStyle = btnGrad;
+    ctx.strokeStyle = state.hoveredButton ? "#ffe1a8" : "#5e2c09";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(btn.x, btn.y + yOffset, btn.width, btn.height, btn.radius);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = isCooldown ? "rgba(255, 245, 225, 0.75)" : "#fff7e6";
+    ctx.font = '700 15px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("COMPRESS BELLOWS [SPACE]", btn.x + btn.width / 2, btn.y + btn.height / 2 + yOffset);
+
+    // Control hint bar
+    ctx.fillStyle = "rgba(180, 225, 240, 0.78)";
+    ctx.font = '500 12px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(
+      "Select Hearth: Click Bladder or Press 1 / 2 / 3   •   Pump Air: Space or Button",
+      WORLD.WIDTH / 2,
+      708
+    );
+    ctx.restore();
   }
 
   function drawRopesAndProps() {
@@ -594,9 +839,11 @@
     drawConveyorLanes();
     drawHearths();
     drawAirBladders();
+    drawPlayerOperator();
     drawRopesAndProps();
     drawWaterAmbience();
     drawTitleHeader();
+    drawControlsHUD();
 
     ctx.restore();
     drawLoadingOverlay();
@@ -614,10 +861,52 @@
     requestAnimationFrame(loop);
   }
 
+  function bindEvents() {
+    window.addEventListener("resize", resize);
+
+    window.addEventListener("keydown", (e) => {
+      if (e.repeat) return; // Prevent accidental repeated input
+      if (e.key === "1") selectHearth(0);
+      else if (e.key === "2") selectHearth(1);
+      else if (e.key === "3") selectHearth(2);
+      else if (e.code === "Space") {
+        e.preventDefault();
+        triggerCompress();
+      }
+    });
+
+    canvas.addEventListener("mousemove", (e) => {
+      const { x, y } = clientToWorld(e.clientX, e.clientY);
+      state.hoveredBladder = hitTestBladder(x, y);
+      state.hoveredButton = hitTestButton(x, y);
+      canvas.style.cursor = state.hoveredBladder !== -1 || state.hoveredButton ? "pointer" : "default";
+    });
+
+    canvas.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
+      const { x, y } = clientToWorld(e.clientX, e.clientY);
+      const bladderIdx = hitTestBladder(x, y);
+      if (bladderIdx !== -1) {
+        state.pressedBladder = bladderIdx;
+        selectHearth(bladderIdx);
+        return;
+      }
+      if (hitTestButton(x, y)) {
+        state.pressedButton = true;
+        triggerCompress();
+      }
+    });
+
+    window.addEventListener("mouseup", () => {
+      state.pressedBladder = -1;
+      state.pressedButton = false;
+    });
+  }
+
   function init() {
     initEntities();
     resize();
-    window.addEventListener("resize", resize);
+    bindEvents();
     requestAnimationFrame(loop);
   }
 
