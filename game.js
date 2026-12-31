@@ -24,6 +24,7 @@
     HEARTH_BOOST: 14,
     LEVEL1_HOLD_TARGET: 3.0,
     LEVEL2_HOLD_TARGET: 5.0,
+    LEVEL3_HOLD_TARGET: 6.0,
   };
 
   const VICTORY_BUTTONS = {
@@ -43,7 +44,7 @@
   }
 
   function createHearths(level = 1) {
-    const rate = level === 1 ? 1.6 : 2.8;
+    const rate = level === 1 ? 1.6 : level === 2 ? 2.8 : 3.0;
     return [
       { x: 300, y: 265, label: "PORT HEARTH", temp: 52, safeMin: 40, safeMax: 75, coolingRate: rate, surge: 0 },
       { x: 640, y: 265, label: "MAIN HEARTH", temp: 56, safeMin: 40, safeMax: 75, coolingRate: rate, surge: 0 },
@@ -87,12 +88,12 @@
     warnDistance: 140,
   };
 
-  function createBallast() {
+  function createBallast(y = BALLAST_LANE.y, x = 200, vx = 92) {
     return {
-      x: 200,
-      y: BALLAST_LANE.y,
+      x,
+      y,
       radius: 17,
-      vx: 92,
+      vx,
       rotation: 0,
       warningActive: false,
     };
@@ -119,6 +120,7 @@
     hearths: createHearths(1),
     bladders: createBladders(),
     ballast: createBallast(),
+    ballast2: createBallast(496, 1080, -82),
     conveyors: createConveyorLanes(),
     level: 1,
     activationCount: 0,
@@ -223,8 +225,12 @@
     state.hearths = createHearths(level);
     state.bladders = createBladders();
     state.ballast = createBallast();
+    state.ballast2 = createBallast(496, 1080, -82);
     if (level === 2) {
       state.ballast.vx = 78;
+    } else if (level === 3) {
+      state.ballast.vx = 88;
+      state.ballast2.vx = -82;
     }
     state.conveyors = createConveyorLanes();
     state.activationCount = 0;
@@ -310,13 +316,16 @@
     bladder.phaseTimer = CONFIG.COMPRESS_DURATION;
     bladder.cooldown = CONFIG.BLADDER_COOLDOWN;
 
-    // Level 2: forgiving route-blockage check for the center hearth (idx === 1)
-    const b = state.ballast;
+    // Level 2 & 3: forgiving route-blockage check for the center hearth (idx === 1)
+    const activeBallasts = state.level === 3 ? [state.ballast, state.ballast2] : [state.ballast];
     const isRouteBlocked =
-      state.level === 2 &&
+      state.level >= 2 &&
       idx === 1 &&
-      b.x >= BALLAST_LANE.dangerX + 20 &&
-      b.x <= BALLAST_LANE.dangerX + BALLAST_LANE.dangerWidth - 20;
+      activeBallasts.some(
+        (b) =>
+          b.x >= BALLAST_LANE.dangerX + 20 &&
+          b.x <= BALLAST_LANE.dangerX + BALLAST_LANE.dangerWidth - 20
+      );
 
     if (isRouteBlocked) {
       bladder.shakeTimer = 0.25;
@@ -339,6 +348,7 @@
         lane.dir *= -1;
       }
       state.ballast.vx *= -1;
+      state.ballast2.vx *= -1;
       state.conveyorNotice.text = "3rd BELLOWS PUMP — CONVEYORS REVERSED!";
       state.conveyorNotice.timer = 2.2;
     }
@@ -465,31 +475,28 @@
 
     // Cannon-ballast movement & lane blocker collision
     if (state.phase === "ready") {
-      const b = state.ballast;
-      b.x += b.vx * dt;
-      b.rotation += (b.vx / b.radius) * dt;
+      const ballasts = state.level === 3 ? [state.ballast, state.ballast2] : [state.ballast];
+      for (const b of ballasts) {
+        b.x += b.vx * dt;
+        b.rotation += (b.vx / b.radius) * dt;
 
-      if (b.x - b.radius <= BALLAST_LANE.minX) {
-        b.x = BALLAST_LANE.minX + b.radius;
-        b.vx = Math.abs(b.vx);
-      } else if (b.x + b.radius >= BALLAST_LANE.maxX) {
-        b.x = BALLAST_LANE.maxX - b.radius;
-        b.vx = -Math.abs(b.vx);
-      }
+        if (b.x - b.radius <= BALLAST_LANE.minX) {
+          b.x = BALLAST_LANE.minX + b.radius;
+          b.vx = Math.abs(b.vx);
+        } else if (b.x + b.radius >= BALLAST_LANE.maxX) {
+          b.x = BALLAST_LANE.maxX - b.radius;
+          b.vx = -Math.abs(b.vx);
+        }
 
-      // Reset safely if ever out of bounds
-      if (b.x < 100 || b.x > WORLD.WIDTH - 100) {
-        state.ballast = createBallast();
-      }
-
-      const dangerStart = BALLAST_LANE.dangerX;
-      const dangerEnd = BALLAST_LANE.dangerX + BALLAST_LANE.dangerWidth;
-      const distToDanger =
-        b.x < dangerStart ? dangerStart - b.x : b.x > dangerEnd ? b.x - dangerEnd : 0;
-      const wasWarning = b.warningActive;
-      b.warningActive = distToDanger <= BALLAST_LANE.warnDistance;
-      if (b.warningActive && !wasWarning && state.level === 2) {
-        playGentleAlert();
+        const dangerStart = BALLAST_LANE.dangerX;
+        const dangerEnd = BALLAST_LANE.dangerX + BALLAST_LANE.dangerWidth;
+        const distToDanger =
+          b.x < dangerStart ? dangerStart - b.x : b.x > dangerEnd ? b.x - dangerEnd : 0;
+        const wasWarning = b.warningActive;
+        b.warningActive = distToDanger <= BALLAST_LANE.warnDistance;
+        if (b.warningActive && !wasWarning && state.level >= 2) {
+          playGentleAlert();
+        }
       }
     }
 
@@ -528,7 +535,7 @@
             state.tutorial.holdTimer = Math.max(0, state.tutorial.holdTimer - dt * 0.5);
           }
         }
-      } else if (state.level === 2) {
+      } else if (state.level >= 2) {
         const extinguished = state.hearths.find((h) => h.temp <= CONFIG.HEARTH_MIN_TEMP);
         const overheated = state.hearths.find((h) => h.temp >= CONFIG.HEARTH_MAX_TEMP);
         if (extinguished) {
@@ -542,13 +549,11 @@
           return;
         }
 
+        const target = state.level === 2 ? CONFIG.LEVEL2_HOLD_TARGET : CONFIG.LEVEL3_HOLD_TARGET;
         const allSafe = !coolHearth && !hotHearth;
         if (allSafe) {
-          state.level2HoldTimer = Math.min(
-            CONFIG.LEVEL2_HOLD_TARGET,
-            state.level2HoldTimer + dt
-          );
-          if (state.level2HoldTimer >= CONFIG.LEVEL2_HOLD_TARGET) {
+          state.level2HoldTimer = Math.min(target, state.level2HoldTimer + dt);
+          if (state.level2HoldTimer >= target) {
             state.phase = "victory";
           }
         } else {
@@ -1384,10 +1389,12 @@
 
     // Activation counter near bellows controls
     const cycleCount = state.activationCount % 3;
-    ctx.fillStyle = "rgba(155, 225, 245, 0.88)";
+    ctx.fillStyle = cycleCount === 2 ? "#ffd166" : "rgba(155, 225, 245, 0.88)";
     ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = "left";
-    ctx.fillText(`Pumps: ${cycleCount}/3`, btn.x + btn.width + 16, btn.y + btn.height / 2);
+    const pumpText =
+      cycleCount === 2 ? `Pumps: ${cycleCount}/3 (NEXT REVERSES!)` : `Pumps: ${cycleCount}/3`;
+    ctx.fillText(pumpText, btn.x + btn.width + 16, btn.y + btn.height / 2);
 
     // Control hint bar
     ctx.fillStyle = "rgba(180, 225, 240, 0.78)";
@@ -1491,8 +1498,9 @@
   }
 
   function drawTutorialPanel() {
-    if (state.level === 2) {
-      const ratio = state.level2HoldTimer / CONFIG.LEVEL2_HOLD_TARGET;
+    if (state.level >= 2) {
+      const target = state.level === 2 ? CONFIG.LEVEL2_HOLD_TARGET : CONFIG.LEVEL3_HOLD_TARGET;
+      const ratio = state.level2HoldTimer / target;
       const panelW = 680;
       const panelH = 44;
       const panelX = (WORLD.WIDTH - panelW) / 2;
@@ -1512,7 +1520,9 @@
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(
-        "LEVEL 2: Keep all 3 hearths in the safe range (40°–75°) — avoid pumping during Ballast Crossing!",
+        state.level === 2
+          ? "LEVEL 2: Keep all 3 hearths in the safe range (40°–75°) — avoid pumping during Ballast Crossing!"
+          : "LEVEL 3 MASTERY: Dual ballasts active! Keep all 3 hearths in 40°–75° for 6s.",
         WORLD.WIDTH / 2,
         panelY + panelH / 2
       );
@@ -1908,7 +1918,8 @@
       const { x, y } = clientToWorld(e.clientX, e.clientY);
       if (state.phase === "victory" || state.phase === "gameover") {
         if (hitTestRect(x, y, VICTORY_BUTTONS.continue)) {
-          startLevel(state.phase === "gameover" ? 2 : state.level === 1 ? 2 : 1);
+          const nextLevel = state.phase === "gameover" ? state.level : state.level < 3 ? state.level + 1 : 1;
+          startLevel(nextLevel);
         } else if (hitTestRect(x, y, VICTORY_BUTTONS.restart)) {
           startLevel(state.phase === "gameover" ? 1 : state.level);
         }
