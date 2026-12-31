@@ -16,12 +16,24 @@
     BUBBLE_COUNT: 28,
     MOTE_COUNT: 42,
     EMBER_COUNT: 30,
-    COMPRESS_DURATION: 0.24,
-    COMPRESS_COOLDOWN: 0.28,
+    COMPRESS_DURATION: 0.22,
+    RELEASE_DURATION: 0.48,
+    BLADDER_COOLDOWN: 0.7,
     HEARTH_MIN_TEMP: 0,
     HEARTH_MAX_TEMP: 100,
     HEARTH_BOOST: 14,
   };
+
+  function createBladders() {
+    return BLADDER_POSITIONS.map((pos) => ({
+      x: pos.x,
+      y: pos.y,
+      phase: "idle", // "idle" | "compress" | "release"
+      phaseTimer: 0,
+      cooldown: 0,
+      shakeTimer: 0,
+    }));
+  }
 
   function createHearths() {
     return [
@@ -72,14 +84,15 @@
     motes: [],
     embers: [],
     pipePuffs: [],
+    airPulses: [],
+    feedbacks: [],
     hearths: createHearths(),
+    bladders: createBladders(),
     selectedHearth: 0, // 0, 1, 2
     hoveredBladder: -1,
     pressedBladder: -1,
     hoveredButton: false,
     pressedButton: false,
-    compressTimer: 0,
-    compressCooldown: 0,
     player: {
       x: BLADDER_POSITIONS[0].x - 86,
       targetX: BLADDER_POSITIONS[0].x - 86,
@@ -176,13 +189,33 @@
     state.player.targetX = BLADDER_POSITIONS[index].x - 86;
   }
 
+  function addFeedback(x, y, text, color) {
+    state.feedbacks.push({
+      x,
+      y,
+      text,
+      color,
+      life: 0,
+      maxLife: 0.9,
+    });
+  }
+
   function triggerCompress() {
-    if (state.phase !== "ready" || state.compressCooldown > 0) return;
+    if (state.phase !== "ready") return;
 
     const idx = state.selectedHearth;
+    const bladder = state.bladders[idx];
     const hearth = state.hearths[idx];
-    state.compressTimer = CONFIG.COMPRESS_DURATION;
-    state.compressCooldown = CONFIG.COMPRESS_COOLDOWN;
+
+    if (bladder.cooldown > 0) {
+      bladder.shakeTimer = 0.25;
+      addFeedback(bladder.x, bladder.y - 54, "RECHARGING!", "#ff785a");
+      return;
+    }
+
+    bladder.phase = "compress";
+    bladder.phaseTimer = CONFIG.COMPRESS_DURATION;
+    bladder.cooldown = CONFIG.BLADDER_COOLDOWN;
 
     hearth.temp = Math.max(
       CONFIG.HEARTH_MIN_TEMP,
@@ -190,11 +223,21 @@
     );
     hearth.surge = 1;
 
-    const b = BLADDER_POSITIONS[idx];
+    addFeedback(bladder.x, bladder.y - 54, `AIR SURGE +${CONFIG.HEARTH_BOOST}°`, "#8cf0ff");
+
+    // Visible air pulse travelling up the brass pipe into the hearth
+    state.airPulses.push({
+      x: bladder.x,
+      y: bladder.y - 40,
+      targetY: hearth.y + 40,
+      speed: 520,
+      radius: 11,
+    });
+
     for (let i = 0; i < 6; i++) {
       state.pipePuffs.push({
-        x: b.x + randomRange(-5, 5),
-        y: b.y - 45 - i * 10,
+        x: bladder.x + randomRange(-5, 5),
+        y: bladder.y - 45 - i * 10,
         vy: randomRange(320, 400),
         life: 0,
         maxLife: 0.72,
@@ -247,10 +290,44 @@
       }
     }
 
-    // Smooth player movement & compression timers
+    // Smooth player movement & per-bladder state machine
     state.player.x += (state.player.targetX - state.player.x) * Math.min(1, dt * 12);
-    state.compressTimer = Math.max(0, state.compressTimer - dt);
-    state.compressCooldown = Math.max(0, state.compressCooldown - dt);
+
+    for (const b of state.bladders) {
+      b.cooldown = Math.max(0, b.cooldown - dt);
+      b.shakeTimer = Math.max(0, b.shakeTimer - dt);
+
+      if (b.phase === "compress") {
+        b.phaseTimer -= dt;
+        if (b.phaseTimer <= 0) {
+          b.phase = "release";
+          b.phaseTimer = CONFIG.RELEASE_DURATION;
+        }
+      } else if (b.phase === "release") {
+        b.phaseTimer -= dt;
+        if (b.phaseTimer <= 0) {
+          b.phase = "idle";
+          b.phaseTimer = 0;
+        }
+      }
+    }
+
+    for (let i = state.airPulses.length - 1; i >= 0; i--) {
+      const p = state.airPulses[i];
+      p.y -= p.speed * dt;
+      if (p.y <= p.targetY) {
+        state.airPulses.splice(i, 1);
+      }
+    }
+
+    for (let i = state.feedbacks.length - 1; i >= 0; i--) {
+      const f = state.feedbacks[i];
+      f.life += dt;
+      f.y -= 28 * dt;
+      if (f.life >= f.maxLife) {
+        state.feedbacks.splice(i, 1);
+      }
+    }
 
     for (const h of state.hearths) {
       h.surge = Math.max(0, h.surge - dt * 1.8);
@@ -616,23 +693,26 @@
   }
 
   function drawAirBladders() {
-    for (let i = 0; i < BLADDER_POSITIONS.length; i++) {
-      const b = BLADDER_POSITIONS[i];
+    for (let i = 0; i < state.bladders.length; i++) {
+      const b = state.bladders[i];
       const isSelected = state.selectedHearth === i;
       const isHovered = state.hoveredBladder === i;
       const isPressed = state.pressedBladder === i;
-      const isCompressing = isSelected && state.compressTimer > 0;
 
-      const compressRatio = isCompressing
-        ? Math.sin((state.compressTimer / CONFIG.COMPRESS_DURATION) * Math.PI)
-        : 0;
+      let squash = 0;
+      if (b.phase === "compress") {
+        squash = 1 - b.phaseTimer / CONFIG.COMPRESS_DURATION;
+      } else if (b.phase === "release") {
+        squash = b.phaseTimer / CONFIG.RELEASE_DURATION;
+      }
 
+      const shakeX = b.shakeTimer > 0 ? Math.sin(state.time * 55) * 5 : 0;
       const breathe = 1 + Math.sin(state.time * 2.2 + i * 1.4) * 0.04;
-      const scaleX = (isPressed ? 1.06 : breathe) + compressRatio * 0.16;
-      const scaleY = (isPressed ? 0.92 : 2 - breathe) - compressRatio * 0.28;
+      const scaleX = (isPressed ? 1.06 : breathe) + squash * 0.18;
+      const scaleY = (isPressed ? 0.92 : 2 - breathe) - squash * 0.32;
 
       ctx.save();
-      ctx.translate(b.x, b.y + compressRatio * 8);
+      ctx.translate(b.x + shakeX, b.y + squash * 9);
 
       // Selection / hover halo
       if (isSelected || isHovered) {
@@ -680,13 +760,31 @@
 
       ctx.restore();
 
-      // Keybind badge [1], [2], [3]
+      // Keybind badge [1], [2], [3] & cooldown indicator
       ctx.fillStyle = isSelected ? "#ffb84d" : "rgba(220, 235, 245, 0.78)";
       ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = "center";
       ctx.fillText(`[${i + 1}]`, 0, 50);
 
+      if (b.cooldown > 0) {
+        const cdRatio = b.cooldown / CONFIG.BLADDER_COOLDOWN;
+        ctx.fillStyle = "rgba(255, 140, 80, 0.35)";
+        ctx.fillRect(-32, 36, 64 * cdRatio, 4);
+      }
+
       ctx.restore();
+    }
+
+    // Visible air pulses travelling up the brass pipes
+    for (const p of state.airPulses) {
+      const pulseGrad = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, p.radius * 1.8);
+      pulseGrad.addColorStop(0, "rgba(225, 252, 255, 0.95)");
+      pulseGrad.addColorStop(0.5, "rgba(90, 220, 255, 0.65)");
+      pulseGrad.addColorStop(1, "rgba(90, 220, 255, 0)");
+      ctx.fillStyle = pulseGrad;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius * 1.8, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     // Air puffs shooting up brass pipes
@@ -697,15 +795,30 @@
       ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
       ctx.fill();
     }
+
+    // Floating activation / not-ready feedback
+    for (const f of state.feedbacks) {
+      const alpha = 1 - f.life / f.maxLife;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = f.color;
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.fillText(f.text, f.x, f.y);
+      ctx.restore();
+    }
   }
 
   function drawPlayerOperator() {
     const px = state.player.x;
     const py = state.player.y;
+    const activeBladder = state.bladders[state.selectedHearth];
     const compressRatio =
-      state.compressTimer > 0
-        ? Math.sin((state.compressTimer / CONFIG.COMPRESS_DURATION) * Math.PI)
-        : 0;
+      activeBladder.phase === "compress"
+        ? 1 - activeBladder.phaseTimer / CONFIG.COMPRESS_DURATION
+        : activeBladder.phase === "release"
+          ? activeBladder.phaseTimer / CONFIG.RELEASE_DURATION
+          : 0;
     const bob = Math.sin(state.time * 3.2) * 2.5 + compressRatio * 8;
 
     ctx.save();
@@ -763,8 +876,9 @@
 
   function drawControlsHUD() {
     const btn = COMPRESS_BUTTON;
-    const isCooldown = state.compressCooldown > 0;
-    const isPressed = state.pressedButton || state.compressTimer > 0;
+    const activeBladder = state.bladders[state.selectedHearth];
+    const isCooldown = activeBladder.cooldown > 0;
+    const isPressed = state.pressedButton || activeBladder.phase === "compress";
 
     ctx.save();
     // Main on-screen Compress button
