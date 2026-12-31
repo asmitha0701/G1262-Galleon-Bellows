@@ -32,6 +32,14 @@
     restart: { x: 665, y: 415, width: 195, height: 46, radius: 10 },
   };
 
+  const LEVEL_SELECT_BUTTONS = [
+    { level: 1, x: 46, y: 20, width: 42, height: 28, radius: 6, label: "L1" },
+    { level: 2, x: 96, y: 20, width: 42, height: 28, radius: 6, label: "L2" },
+    { level: 3, x: 146, y: 20, width: 42, height: 28, radius: 6, label: "L3" },
+  ];
+
+  const BRIEFING_BUTTON = { x: 520, y: 415, width: 240, height: 46, radius: 10 };
+
   function createBladders() {
     return BLADDER_POSITIONS.map((pos) => ({
       x: pos.x,
@@ -247,7 +255,7 @@
     state.tutorial.readTimer = 0;
     state.tutorial.holdTimer = 0;
     state.tutorial.hint = "";
-    state.phase = "ready";
+    state.phase = "briefing";
   }
 
   function hitTestRect(wx, wy, rect) {
@@ -390,7 +398,7 @@
     } else if (state.phase === "fading") {
       state.fadeAlpha = Math.max(0, state.fadeAlpha - dt / CONFIG.FADE_DURATION);
       if (state.fadeAlpha <= 0) {
-        state.phase = "ready";
+        state.phase = "briefing";
       }
     }
 
@@ -1685,6 +1693,94 @@
     ctx.restore();
   }
 
+  function drawLevelSelect() {
+    ctx.save();
+    for (const btn of LEVEL_SELECT_BUTTONS) {
+      const isActive = state.level === btn.level;
+      ctx.fillStyle = isActive ? "#d97b29" : "rgba(15, 36, 52, 0.85)";
+      ctx.strokeStyle = isActive ? "#ffd07a" : "#4b728c";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(btn.x, btn.y, btn.width, btn.height, btn.radius);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = isActive ? "#ffffff" : "rgba(200, 230, 245, 0.85)";
+      ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(btn.label, btn.x + btn.width / 2, btn.y + btn.height / 2);
+    }
+    ctx.restore();
+  }
+
+  function drawBriefingOverlay() {
+    if (state.phase !== "briefing") return;
+
+    const briefings = {
+      1: {
+        title: "LEVEL 1 — PRACTICE DECK",
+        obj: "Follow the guided tutorial and keep all 3 hearths in 40°–75° for 3 seconds.",
+        note: "Slow cooling, no ballast hazards.",
+      },
+      2: {
+        title: "LEVEL 2 — GALLEON WATCH",
+        obj: "Maintain all 3 hearths in 40°–75° for 5 seconds while avoiding ballast crossing.",
+        note: "Moderate cooling • Conveyors reverse every 3rd pump.",
+      },
+      3: {
+        title: "LEVEL 3 — MASTER FORGE",
+        obj: "Hold all 3 hearths in 40°–75° for 6 seconds with dual moving ballasts.",
+        note: "Watch crossing & reversal warnings • Keep hearths between 1° and 99°.",
+      },
+    };
+    const info = briefings[state.level];
+
+    ctx.save();
+    ctx.fillStyle = "rgba(3, 11, 18, 0.72)";
+    ctx.fillRect(0, 0, WORLD.WIDTH, WORLD.HEIGHT);
+
+    const cardW = 580;
+    const cardH = 240;
+    const cardX = (WORLD.WIDTH - cardW) / 2;
+    const cardY = (WORLD.HEIGHT - cardH) / 2 - 20;
+
+    ctx.fillStyle = "#0b1e2c";
+    ctx.strokeStyle = "#7ce8ff";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(cardX, cardY, cardW, cardH, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#7ce8ff";
+    ctx.font = '700 24px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(info.title, WORLD.WIDTH / 2, cardY + 52);
+
+    ctx.fillStyle = "#eef8ff";
+    ctx.font = '500 15px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(info.obj, WORLD.WIDTH / 2, cardY + 98);
+
+    ctx.fillStyle = "rgba(165, 220, 240, 0.78)";
+    ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(info.note, WORLD.WIDTH / 2, cardY + 126);
+
+    ctx.fillStyle = "#24a362";
+    ctx.strokeStyle = "#a8ffd0";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(BRIEFING_BUTTON.x, BRIEFING_BUTTON.y, BRIEFING_BUTTON.width, BRIEFING_BUTTON.height, BRIEFING_BUTTON.radius);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = '700 15px "Segoe UI", system-ui, sans-serif';
+    ctx.textBaseline = "middle";
+    ctx.fillText("START WATCH [SPACE]", BRIEFING_BUTTON.x + BRIEFING_BUTTON.width / 2, BRIEFING_BUTTON.y + BRIEFING_BUTTON.height / 2);
+    ctx.restore();
+  }
+
   function drawVictoryOverlay() {
     if (state.phase !== "victory") return;
 
@@ -1863,8 +1959,10 @@
     drawRopesAndProps();
     drawWaterAmbience();
     drawTitleHeader();
+    drawLevelSelect();
     drawTutorialPanel();
     drawControlsHUD();
+    drawBriefingOverlay();
     drawVictoryOverlay();
 
     ctx.restore();
@@ -1893,12 +1991,28 @@
       else if (e.key === "3") selectHearth(2);
       else if (e.code === "Space") {
         e.preventDefault();
-        triggerCompress();
+        if (state.phase === "briefing") {
+          state.phase = "ready";
+        } else {
+          triggerCompress();
+        }
       }
     });
 
     canvas.addEventListener("mousemove", (e) => {
       const { x, y } = clientToWorld(e.clientX, e.clientY);
+      if (state.phase === "briefing") {
+        if (hitTestRect(x, y, BRIEFING_BUTTON)) {
+          state.phase = "ready";
+          return;
+        }
+      }
+      for (const btn of LEVEL_SELECT_BUTTONS) {
+        if (hitTestRect(x, y, btn)) {
+          startLevel(btn.level);
+          return;
+        }
+      }
       if (state.phase === "victory" || state.phase === "gameover") {
         const leftLabel = state.phase === "gameover" ? "RETRY LEVEL 2" : "CONTINUE";
         const rightLabel = state.phase === "gameover" ? "PRACTICE L1" : "RESTART";
@@ -1916,6 +2030,18 @@
     canvas.addEventListener("mousedown", (e) => {
       if (e.button !== 0) return;
       const { x, y } = clientToWorld(e.clientX, e.clientY);
+      if (state.phase === "briefing") {
+        if (hitTestRect(x, y, BRIEFING_BUTTON)) {
+          state.phase = "ready";
+          return;
+        }
+      }
+      for (const btn of LEVEL_SELECT_BUTTONS) {
+        if (hitTestRect(x, y, btn)) {
+          startLevel(btn.level);
+          return;
+        }
+      }
       if (state.phase === "victory" || state.phase === "gameover") {
         if (hitTestRect(x, y, VICTORY_BUTTONS.continue)) {
           const nextLevel = state.phase === "gameover" ? state.level : state.level < 3 ? state.level + 1 : 1;
