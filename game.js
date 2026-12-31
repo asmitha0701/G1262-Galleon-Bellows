@@ -1,3 +1,5 @@
+let cycleCount = 0;
+
 (() => {
   "use strict";
 
@@ -1418,7 +1420,7 @@
     ctx.fillText(`[${state.selectedHearth + 1}] ${hearthName} • ${cdText}`, btn.x - 16, btn.y + btn.height / 2);
 
     // Activation counter near bellows controls
-    const cycleCount = state.activationCount % 3;
+    cycleCount = state.activationCount % 3;
     ctx.fillStyle = cycleCount === 2 ? "#ffd166" : "rgba(155, 225, 245, 0.88)";
     ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = "left";
