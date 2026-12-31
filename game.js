@@ -74,6 +74,26 @@
     { y: 475, height: 42, speed: 38, dir: -1 },
   ];
 
+  const BALLAST_LANE = {
+    y: 416,
+    minX: 145,
+    maxX: 1135,
+    dangerX: 575,
+    dangerWidth: 130,
+    warnDistance: 140,
+  };
+
+  function createBallast() {
+    return {
+      x: 200,
+      y: BALLAST_LANE.y,
+      radius: 17,
+      vx: 92,
+      rotation: 0,
+      warningActive: false,
+    };
+  }
+
   const state = {
     width: 0,
     height: 0,
@@ -94,6 +114,7 @@
     feedbacks: [],
     hearths: createHearths(),
     bladders: createBladders(),
+    ballast: createBallast(),
     selectedHearth: 1, // Start at Main Hearth so selecting Bladder 1 is an active step
     hoveredBladder: -1,
     pressedBladder: -1,
@@ -190,6 +211,7 @@
   function resetLevel1() {
     state.hearths = createHearths();
     state.bladders = createBladders();
+    state.ballast = createBallast();
     state.selectedHearth = 1;
     state.player.x = BLADDER_POSITIONS[1].x - 86;
     state.player.targetX = BLADDER_POSITIONS[1].x - 86;
@@ -374,6 +396,32 @@
           Math.min(CONFIG.HEARTH_MAX_TEMP, h.temp - h.coolingRate * dt)
         );
       }
+    }
+
+    // Cannon-ballast movement & lane blocker collision
+    if (state.phase === "ready") {
+      const b = state.ballast;
+      b.x += b.vx * dt;
+      b.rotation += (b.vx / b.radius) * dt;
+
+      if (b.x - b.radius <= BALLAST_LANE.minX) {
+        b.x = BALLAST_LANE.minX + b.radius;
+        b.vx = Math.abs(b.vx);
+      } else if (b.x + b.radius >= BALLAST_LANE.maxX) {
+        b.x = BALLAST_LANE.maxX - b.radius;
+        b.vx = -Math.abs(b.vx);
+      }
+
+      // Reset safely if ever out of bounds
+      if (b.x < 100 || b.x > WORLD.WIDTH - 100) {
+        state.ballast = createBallast();
+      }
+
+      const dangerStart = BALLAST_LANE.dangerX;
+      const dangerEnd = BALLAST_LANE.dangerX + BALLAST_LANE.dangerWidth;
+      const distToDanger =
+        b.x < dangerStart ? dangerStart - b.x : b.x > dangerEnd ? b.x - dangerEnd : 0;
+      b.warningActive = distToDanger <= BALLAST_LANE.warnDistance;
     }
 
     // Level 1 guided tutorial & objective progression
@@ -642,6 +690,67 @@
       ctx.fillRect(left - 6, lane.y - 2, 12, lane.height + 4);
       ctx.fillRect(left + width - 6, lane.y - 2, 12, lane.height + 4);
     }
+    ctx.restore();
+  }
+
+  function drawBallastAndLane() {
+    const b = state.ballast;
+    const laneY = BALLAST_LANE.y;
+
+    ctx.save();
+
+    // Danger zone highlight on the upper conveyor lane
+    const dzX = BALLAST_LANE.dangerX;
+    const dzW = BALLAST_LANE.dangerWidth;
+    const warnPulse = b.warningActive ? 0.55 + 0.45 * Math.sin(state.time * 10) : 0.2;
+
+    ctx.fillStyle = `rgba(255, 90, 50, ${0.14 + warnPulse * 0.22})`;
+    ctx.fillRect(dzX, laneY - 19, dzW, 38);
+    ctx.strokeStyle = `rgba(255, 135, 70, ${0.35 + warnPulse * 0.55})`;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(dzX, laneY - 19, dzW, 38);
+
+    // Warning marker when ballast approaches danger zone
+    if (b.warningActive) {
+      ctx.fillStyle = `rgba(255, 200, 75, ${0.65 + warnPulse * 0.35})`;
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.fillText("⚠ BALLAST CROSSING", dzX + dzW / 2, laneY - 26);
+    }
+
+    // Lane end blockers
+    ctx.fillStyle = "#5a432b";
+    ctx.strokeStyle = "#d8a854";
+    ctx.lineWidth = 2;
+    ctx.fillRect(BALLAST_LANE.minX - 10, laneY - 18, 10, 36);
+    ctx.strokeRect(BALLAST_LANE.minX - 10, laneY - 18, 10, 36);
+    ctx.fillRect(BALLAST_LANE.maxX, laneY - 18, 10, 36);
+    ctx.strokeRect(BALLAST_LANE.maxX, laneY - 18, 10, 36);
+
+    // Cannon-ballast iron sphere
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.rotation);
+
+    const ballGrad = ctx.createRadialGradient(-5, -5, 3, 0, 0, b.radius);
+    ballGrad.addColorStop(0, "#7c8996");
+    ballGrad.addColorStop(0.6, "#343c45");
+    ballGrad.addColorStop(1, "#14181c");
+    ctx.fillStyle = ballGrad;
+    ctx.strokeStyle = "#0b0e12";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Rolling band highlight
+    ctx.strokeStyle = "rgba(216, 168, 84, 0.45)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-b.radius + 4, 0);
+    ctx.lineTo(b.radius - 4, 0);
+    ctx.stroke();
+
     ctx.restore();
   }
 
@@ -1232,6 +1341,7 @@
     drawWoodenForgeDeck();
     drawBrassPipes();
     drawConveyorLanes();
+    drawBallastAndLane();
     drawHearths();
     drawAirBladders();
     drawPlayerOperator();
