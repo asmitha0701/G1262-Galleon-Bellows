@@ -22,6 +22,12 @@
     HEARTH_MIN_TEMP: 0,
     HEARTH_MAX_TEMP: 100,
     HEARTH_BOOST: 14,
+    LEVEL1_HOLD_TARGET: 3.0,
+  };
+
+  const VICTORY_BUTTONS = {
+    continue: { x: 420, y: 415, width: 195, height: 46, radius: 10 },
+    restart: { x: 665, y: 415, width: 195, height: 46, radius: 10 },
   };
 
   function createBladders() {
@@ -94,9 +100,12 @@
     hoveredButton: false,
     pressedButton: false,
     tutorial: {
-      step: 0, // 0: select bladder 1, 1: compress, 2: read bars, 3: all 3 safe, 4: complete
+      step: 0, // 0: select bladder 1, 1: compress, 2: read bars, 3: hold all 3 safe, 4: victory
       readTimer: 0,
+      holdTimer: 0,
+      hint: "",
     },
+    hoveredVictoryBtn: null,
     player: {
       x: BLADDER_POSITIONS[1].x - 86,
       targetX: BLADDER_POSITIONS[1].x - 86,
@@ -178,13 +187,28 @@
     return -1;
   }
 
+  function resetLevel1() {
+    state.hearths = createHearths();
+    state.bladders = createBladders();
+    state.selectedHearth = 1;
+    state.player.x = BLADDER_POSITIONS[1].x - 86;
+    state.player.targetX = BLADDER_POSITIONS[1].x - 86;
+    state.airPulses = [];
+    state.pipePuffs = [];
+    state.feedbacks = [];
+    state.tutorial.step = 0;
+    state.tutorial.readTimer = 0;
+    state.tutorial.holdTimer = 0;
+    state.tutorial.hint = "";
+    state.phase = "ready";
+  }
+
+  function hitTestRect(wx, wy, rect) {
+    return wx >= rect.x && wx <= rect.x + rect.width && wy >= rect.y && wy <= rect.y + rect.height;
+  }
+
   function hitTestButton(wx, wy) {
-    return (
-      wx >= COMPRESS_BUTTON.x &&
-      wx <= COMPRESS_BUTTON.x + COMPRESS_BUTTON.width &&
-      wy >= COMPRESS_BUTTON.y &&
-      wy <= COMPRESS_BUTTON.y + COMPRESS_BUTTON.height
-    );
+    return hitTestRect(wx, wy, COMPRESS_BUTTON);
   }
 
   function selectHearth(index) {
@@ -352,17 +376,38 @@
       }
     }
 
-    // Level 1 guided tutorial progression
+    // Level 1 guided tutorial & objective progression
     if (state.phase === "ready") {
+      // Friendly cool / hot hint
+      const coolHearth = state.hearths.find((h) => h.temp < h.safeMin);
+      const hotHearth = state.hearths.find((h) => h.temp > h.safeMax);
+      if (coolHearth) {
+        const idx = state.hearths.indexOf(coolHearth) + 1;
+        state.tutorial.hint = `${coolHearth.label} is too cool — pump [${idx}]!`;
+      } else if (hotHearth) {
+        state.tutorial.hint = `${hotHearth.label} is too hot — let it cool!`;
+      } else {
+        state.tutorial.hint = "All hearths are in the safe range!";
+      }
+
       if (state.tutorial.step === 2) {
         state.tutorial.readTimer += dt;
         if (state.tutorial.readTimer >= 2.8) {
           state.tutorial.step = 3;
         }
       } else if (state.tutorial.step === 3) {
-        const allSafe = state.hearths.every((h) => h.temp >= h.safeMin && h.temp <= h.safeMax);
+        const allSafe = !coolHearth && !hotHearth;
         if (allSafe) {
-          state.tutorial.step = 4;
+          state.tutorial.holdTimer = Math.min(
+            CONFIG.LEVEL1_HOLD_TARGET,
+            state.tutorial.holdTimer + dt
+          );
+          if (state.tutorial.holdTimer >= CONFIG.LEVEL1_HOLD_TARGET) {
+            state.tutorial.step = 4;
+            state.phase = "victory";
+          }
+        } else {
+          state.tutorial.holdTimer = Math.max(0, state.tutorial.holdTimer - dt * 0.5);
         }
       }
     }
@@ -1017,6 +1062,33 @@
     ctx.textBaseline = "middle";
     ctx.fillText(steps[stepIdx], WORLD.WIDTH / 2, panelY + panelH / 2);
 
+    // Objective progress bar & friendly hint during Step 3
+    if (state.tutorial.step === 3) {
+      const ratio = state.tutorial.holdTimer / CONFIG.LEVEL1_HOLD_TARGET;
+      const barW = 280;
+      const barH = 8;
+      const barX = (WORLD.WIDTH - barW) / 2;
+      const barY = panelY + panelH + 8;
+
+      ctx.fillStyle = "rgba(10, 26, 38, 0.85)";
+      ctx.beginPath();
+      ctx.roundRect(barX, barY, barW, barH, 4);
+      ctx.fill();
+
+      if (ratio > 0) {
+        ctx.fillStyle = "#66e0a3";
+        ctx.beginPath();
+        ctx.roundRect(barX, barY, Math.max(6, barW * ratio), barH, 4);
+        ctx.fill();
+      }
+
+      if (state.tutorial.hint) {
+        ctx.fillStyle = "#ffd98e";
+        ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+        ctx.fillText(state.tutorial.hint, WORLD.WIDTH / 2, barY + 20);
+      }
+    }
+
     // Highlight Bladder [1] during Step 0
     if (state.tutorial.step === 0) {
       const b = BLADDER_POSITIONS[0];
@@ -1040,6 +1112,69 @@
     ctx.fillStyle = "rgba(155, 215, 235, 0.72)";
     ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
     ctx.fillText("FORGE DECK — PHASE 02", WORLD.WIDTH / 2, 76);
+    ctx.restore();
+  }
+
+  function drawVictoryOverlay() {
+    if (state.phase !== "victory") return;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(3, 11, 18, 0.78)";
+    ctx.fillRect(0, 0, WORLD.WIDTH, WORLD.HEIGHT);
+
+    const cardW = 540;
+    const cardH = 260;
+    const cardX = (WORLD.WIDTH - cardW) / 2;
+    const cardY = (WORLD.HEIGHT - cardH) / 2 - 20;
+
+    ctx.fillStyle = "#0b1e2c";
+    ctx.strokeStyle = "#66e0a3";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(cardX, cardY, cardW, cardH, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#7ef2b8";
+    ctx.font = '700 28px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText("LEVEL 1 COMPLETE!", WORLD.WIDTH / 2, cardY + 58);
+
+    ctx.fillStyle = "rgba(225, 242, 255, 0.88)";
+    ctx.font = '500 15px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(
+      "You balanced all three hearths in the safe forge range.",
+      WORLD.WIDTH / 2,
+      cardY + 102
+    );
+    ctx.fillStyle = "rgba(155, 215, 235, 0.75)";
+    ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText("Ready for the next watch, Diver-Smith.", WORLD.WIDTH / 2, cardY + 128);
+
+    const drawBtn = (btn, label, primary) => {
+      const hovered = state.hoveredVictoryBtn === label;
+      ctx.fillStyle = primary
+        ? hovered
+          ? "#34c77b"
+          : "#24a362"
+        : hovered
+          ? "#3a5568"
+          : "#253947";
+      ctx.strokeStyle = hovered ? "#e8fff3" : "#6ea8c4";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(btn.x, btn.y, btn.width, btn.height, btn.radius);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = '700 15px "Segoe UI", system-ui, sans-serif';
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, btn.x + btn.width / 2, btn.y + btn.height / 2);
+    };
+
+    drawBtn(VICTORY_BUTTONS.continue, "CONTINUE", true);
+    drawBtn(VICTORY_BUTTONS.restart, "RESTART", false);
     ctx.restore();
   }
 
@@ -1105,6 +1240,7 @@
     drawTitleHeader();
     drawTutorialPanel();
     drawControlsHUD();
+    drawVictoryOverlay();
 
     ctx.restore();
     drawLoadingOverlay();
@@ -1138,6 +1274,13 @@
 
     canvas.addEventListener("mousemove", (e) => {
       const { x, y } = clientToWorld(e.clientX, e.clientY);
+      if (state.phase === "victory") {
+        if (hitTestRect(x, y, VICTORY_BUTTONS.continue)) state.hoveredVictoryBtn = "CONTINUE";
+        else if (hitTestRect(x, y, VICTORY_BUTTONS.restart)) state.hoveredVictoryBtn = "RESTART";
+        else state.hoveredVictoryBtn = null;
+        canvas.style.cursor = state.hoveredVictoryBtn ? "pointer" : "default";
+        return;
+      }
       state.hoveredBladder = hitTestBladder(x, y);
       state.hoveredButton = hitTestButton(x, y);
       canvas.style.cursor = state.hoveredBladder !== -1 || state.hoveredButton ? "pointer" : "default";
@@ -1146,6 +1289,12 @@
     canvas.addEventListener("mousedown", (e) => {
       if (e.button !== 0) return;
       const { x, y } = clientToWorld(e.clientX, e.clientY);
+      if (state.phase === "victory") {
+        if (hitTestRect(x, y, VICTORY_BUTTONS.continue) || hitTestRect(x, y, VICTORY_BUTTONS.restart)) {
+          resetLevel1();
+        }
+        return;
+      }
       const bladderIdx = hitTestBladder(x, y);
       if (bladderIdx !== -1) {
         state.pressedBladder = bladderIdx;
