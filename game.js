@@ -17,13 +17,13 @@
     MOTE_COUNT: 42,
     EMBER_COUNT: 30,
     COMPRESS_DURATION: 0.22,
-    RELEASE_DURATION: 0.48,
-    BLADDER_COOLDOWN: 0.7,
+    RELEASE_DURATION: 0.42,
+    BLADDER_COOLDOWN: 0.6,
     HEARTH_MIN_TEMP: 0,
     HEARTH_MAX_TEMP: 100,
     HEARTH_BOOST: 14,
     LEVEL1_HOLD_TARGET: 3.0,
-    LEVEL2_HOLD_TARGET: 6.0,
+    LEVEL2_HOLD_TARGET: 5.0,
   };
 
   const VICTORY_BUTTONS = {
@@ -43,7 +43,7 @@
   }
 
   function createHearths(level = 1) {
-    const rate = level === 1 ? 1.6 : 3.4;
+    const rate = level === 1 ? 1.6 : 2.8;
     return [
       { x: 300, y: 265, label: "PORT HEARTH", temp: 52, safeMin: 40, safeMax: 75, coolingRate: rate, surge: 0 },
       { x: 640, y: 265, label: "MAIN HEARTH", temp: 56, safeMin: 40, safeMax: 75, coolingRate: rate, surge: 0 },
@@ -124,6 +124,7 @@
     activationCount: 0,
     conveyorNotice: { text: "", timer: 0 },
     level2HoldTimer: 0,
+    loseReason: "",
     selectedHearth: 1, // Start at Main Hearth so selecting Bladder 1 is an active step
     hoveredBladder: -1,
     pressedBladder: -1,
@@ -223,12 +224,13 @@
     state.bladders = createBladders();
     state.ballast = createBallast();
     if (level === 2) {
-      state.ballast.vx = 84;
+      state.ballast.vx = 78;
     }
     state.conveyors = createConveyorLanes();
     state.activationCount = 0;
     state.conveyorNotice.timer = 0;
     state.level2HoldTimer = 0;
+    state.loseReason = "";
     state.selectedHearth = 1;
     state.player.x = BLADDER_POSITIONS[1].x - 86;
     state.player.targetX = BLADDER_POSITIONS[1].x - 86;
@@ -527,6 +529,19 @@
           }
         }
       } else if (state.level === 2) {
+        const extinguished = state.hearths.find((h) => h.temp <= CONFIG.HEARTH_MIN_TEMP);
+        const overheated = state.hearths.find((h) => h.temp >= CONFIG.HEARTH_MAX_TEMP);
+        if (extinguished) {
+          state.loseReason = `${extinguished.label} went cold (0°)!`;
+          state.phase = "gameover";
+          return;
+        }
+        if (overheated) {
+          state.loseReason = `${overheated.label} overheated (100°)!`;
+          state.phase = "gameover";
+          return;
+        }
+
         const allSafe = !coolHearth && !hotHearth;
         if (allSafe) {
           state.level2HoldTimer = Math.min(
@@ -1874,9 +1889,11 @@
 
     canvas.addEventListener("mousemove", (e) => {
       const { x, y } = clientToWorld(e.clientX, e.clientY);
-      if (state.phase === "victory") {
-        if (hitTestRect(x, y, VICTORY_BUTTONS.continue)) state.hoveredVictoryBtn = "CONTINUE";
-        else if (hitTestRect(x, y, VICTORY_BUTTONS.restart)) state.hoveredVictoryBtn = "RESTART";
+      if (state.phase === "victory" || state.phase === "gameover") {
+        const leftLabel = state.phase === "gameover" ? "RETRY LEVEL 2" : "CONTINUE";
+        const rightLabel = state.phase === "gameover" ? "PRACTICE L1" : "RESTART";
+        if (hitTestRect(x, y, VICTORY_BUTTONS.continue)) state.hoveredVictoryBtn = leftLabel;
+        else if (hitTestRect(x, y, VICTORY_BUTTONS.restart)) state.hoveredVictoryBtn = rightLabel;
         else state.hoveredVictoryBtn = null;
         canvas.style.cursor = state.hoveredVictoryBtn ? "pointer" : "default";
         return;
@@ -1889,11 +1906,11 @@
     canvas.addEventListener("mousedown", (e) => {
       if (e.button !== 0) return;
       const { x, y } = clientToWorld(e.clientX, e.clientY);
-      if (state.phase === "victory") {
+      if (state.phase === "victory" || state.phase === "gameover") {
         if (hitTestRect(x, y, VICTORY_BUTTONS.continue)) {
-          startLevel(state.level === 1 ? 2 : 1);
+          startLevel(state.phase === "gameover" ? 2 : state.level === 1 ? 2 : 1);
         } else if (hitTestRect(x, y, VICTORY_BUTTONS.restart)) {
-          startLevel(state.level);
+          startLevel(state.phase === "gameover" ? 1 : state.level);
         }
         return;
       }
