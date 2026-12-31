@@ -37,9 +37,9 @@
 
   function createHearths() {
     return [
-      { x: 300, y: 265, label: "PORT HEARTH", temp: 55, safeMin: 40, safeMax: 75, coolingRate: 4.5, surge: 0 },
-      { x: 640, y: 265, label: "MAIN HEARTH", temp: 58, safeMin: 40, safeMax: 75, coolingRate: 4.8, surge: 0 },
-      { x: 980, y: 265, label: "STARBOARD HEARTH", temp: 52, safeMin: 40, safeMax: 75, coolingRate: 4.5, surge: 0 },
+      { x: 300, y: 265, label: "PORT HEARTH", temp: 52, safeMin: 40, safeMax: 75, coolingRate: 1.6, surge: 0 },
+      { x: 640, y: 265, label: "MAIN HEARTH", temp: 56, safeMin: 40, safeMax: 75, coolingRate: 1.6, surge: 0 },
+      { x: 980, y: 265, label: "STARBOARD HEARTH", temp: 34, safeMin: 40, safeMax: 75, coolingRate: 1.6, surge: 0 },
     ];
   }
 
@@ -88,14 +88,18 @@
     feedbacks: [],
     hearths: createHearths(),
     bladders: createBladders(),
-    selectedHearth: 0, // 0, 1, 2
+    selectedHearth: 1, // Start at Main Hearth so selecting Bladder 1 is an active step
     hoveredBladder: -1,
     pressedBladder: -1,
     hoveredButton: false,
     pressedButton: false,
+    tutorial: {
+      step: 0, // 0: select bladder 1, 1: compress, 2: read bars, 3: all 3 safe, 4: complete
+      readTimer: 0,
+    },
     player: {
-      x: BLADDER_POSITIONS[0].x - 86,
-      targetX: BLADDER_POSITIONS[0].x - 86,
+      x: BLADDER_POSITIONS[1].x - 86,
+      targetX: BLADDER_POSITIONS[1].x - 86,
       y: 590,
     },
   };
@@ -187,6 +191,10 @@
     if (index < 0 || index >= HEARTH_POSITIONS.length) return;
     state.selectedHearth = index;
     state.player.targetX = BLADDER_POSITIONS[index].x - 86;
+
+    if (state.tutorial.step === 0 && index === 0) {
+      state.tutorial.step = 1;
+    }
   }
 
   function addFeedback(x, y, text, color) {
@@ -224,6 +232,11 @@
     hearth.surge = 1;
 
     addFeedback(bladder.x, bladder.y - 54, `AIR SURGE +${CONFIG.HEARTH_BOOST}°`, "#8cf0ff");
+
+    if (state.tutorial.step === 1 && idx === 0) {
+      state.tutorial.step = 2;
+      state.tutorial.readTimer = 0;
+    }
 
     // Visible air pulse travelling up the brass pipe into the hearth
     state.airPulses.push({
@@ -336,6 +349,21 @@
           CONFIG.HEARTH_MIN_TEMP,
           Math.min(CONFIG.HEARTH_MAX_TEMP, h.temp - h.coolingRate * dt)
         );
+      }
+    }
+
+    // Level 1 guided tutorial progression
+    if (state.phase === "ready") {
+      if (state.tutorial.step === 2) {
+        state.tutorial.readTimer += dt;
+        if (state.tutorial.readTimer >= 2.8) {
+          state.tutorial.step = 3;
+        }
+      } else if (state.tutorial.step === 3) {
+        const allSafe = state.hearths.every((h) => h.temp >= h.safeMin && h.temp <= h.safeMax);
+        if (allSafe) {
+          state.tutorial.step = 4;
+        }
       }
     }
 
@@ -958,6 +986,50 @@
     }
   }
 
+  function drawTutorialPanel() {
+    const steps = [
+      "STEP 1/4: Click Bladder [1] or press 1 to select the Port Hearth.",
+      "STEP 2/4: Press SPACE or click COMPRESS BELLOWS to pump air.",
+      "STEP 3/4: Watch the temperature bar — keep heat in the green safe zone (40°–75°).",
+      "STEP 4/4: Pump the Starboard Hearth [3] so all three hearths stay in the safe range!",
+      "PRACTICE COMPLETE! All three hearths are steady in the safe range.",
+    ];
+
+    const stepIdx = Math.min(state.tutorial.step, steps.length - 1);
+    const isComplete = stepIdx === steps.length - 1;
+    const panelW = 680;
+    const panelH = 44;
+    const panelX = (WORLD.WIDTH - panelW) / 2;
+    const panelY = 92;
+
+    ctx.save();
+    ctx.fillStyle = isComplete ? "rgba(18, 62, 42, 0.88)" : "rgba(10, 26, 38, 0.88)";
+    ctx.strokeStyle = isComplete ? "#66e0a3" : "#6ec8e8";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(panelX, panelY, panelW, panelH, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#eef8ff";
+    ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(steps[stepIdx], WORLD.WIDTH / 2, panelY + panelH / 2);
+
+    // Highlight Bladder [1] during Step 0
+    if (state.tutorial.step === 0) {
+      const b = BLADDER_POSITIONS[0];
+      const pulse = 0.5 + 0.5 * Math.sin(state.time * 5);
+      ctx.strokeStyle = `rgba(110, 230, 255, ${0.45 + pulse * 0.55})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(b.x, b.y, 70 + pulse * 6, 48 + pulse * 4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawTitleHeader() {
     ctx.save();
     ctx.textAlign = "center";
@@ -1031,6 +1103,7 @@
     drawRopesAndProps();
     drawWaterAmbience();
     drawTitleHeader();
+    drawTutorialPanel();
     drawControlsHUD();
 
     ctx.restore();
