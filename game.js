@@ -610,7 +610,6 @@
       ctx.fill();
     }
     // Pump counter, conveyor direction badge & brief reversal HUD message
-    const cycleCount = state.activationCount % 3;
     const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
     const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
     ctx.fillStyle = "#dff4ff";
@@ -680,7 +679,6 @@
       ctx.stroke();
     }
     // Pump counter, conveyor direction badge & brief reversal HUD message
-    const cycleCount = state.activationCount % 3;
     const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
     const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
     ctx.fillStyle = "#dff4ff";
@@ -771,7 +769,6 @@
     ctx.roundRect(36, deckTop, WORLD.WIDTH - 72, deckBottom - deckTop, 18);
     ctx.stroke();
     // Pump counter, conveyor direction badge & brief reversal HUD message
-    const cycleCount = state.activationCount % 3;
     const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
     const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
     ctx.fillStyle = "#dff4ff";
@@ -841,7 +838,6 @@
       }
     }
     // Pump counter, conveyor direction badge & brief reversal HUD message
-    const cycleCount = state.activationCount % 3;
     const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
     const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
     ctx.fillStyle = "#dff4ff";
@@ -922,7 +918,6 @@
       ctx.fillRect(left + width - 6, lane.y - 2, 12, lane.height + 4);
     }
     // Pump counter, conveyor direction badge & brief reversal HUD message
-    const cycleCount = state.activationCount % 3;
     const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
     const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
     ctx.fillStyle = "#dff4ff";
@@ -1020,7 +1015,6 @@
     ctx.stroke();
 
     // Pump counter, conveyor direction badge & brief reversal HUD message
-    const cycleCount = state.activationCount % 3;
     const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
     const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
     ctx.fillStyle = "#dff4ff";
@@ -1351,7 +1345,6 @@
     ctx.fill();
 
     // Pump counter, conveyor direction badge & brief reversal HUD message
-    const cycleCount = state.activationCount % 3;
     const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
     const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
     ctx.fillStyle = "#dff4ff";
@@ -1442,7 +1435,6 @@
       708
     );
     // Pump counter, conveyor direction badge & brief reversal HUD message
-    const cycleCount = state.activationCount % 3;
     const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
     const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
     ctx.fillStyle = "#dff4ff";
@@ -1489,7 +1481,6 @@
       }
     }
     // Pump counter, conveyor direction badge & brief reversal HUD message
-    const cycleCount = state.activationCount % 3;
     const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
     const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
     ctx.fillStyle = "#dff4ff";
@@ -1659,7 +1650,6 @@
       ctx.stroke();
     }
     // Pump counter, conveyor direction badge & brief reversal HUD message
-    const cycleCount = state.activationCount % 3;
     const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
     const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
     ctx.fillStyle = "#dff4ff";
@@ -1700,7 +1690,6 @@
     ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
     ctx.fillText("FORGE DECK — PHASE 02", WORLD.WIDTH / 2, 76);
     // Pump counter, conveyor direction badge & brief reversal HUD message
-    const cycleCount = state.activationCount % 3;
     const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
     const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
     ctx.fillStyle = "#dff4ff";
@@ -1881,7 +1870,6 @@
     drawBtn(VICTORY_BUTTONS.continue, "CONTINUE", true);
     drawBtn(VICTORY_BUTTONS.restart, "RESTART", false);
     // Pump counter, conveyor direction badge & brief reversal HUD message
-    const cycleCount = state.activationCount % 3;
     const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
     const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
     ctx.fillStyle = "#dff4ff";
@@ -1948,7 +1936,6 @@
     ctx.roundRect(barX, barY, fillW, barH, 4);
     ctx.fill();
     // Pump counter, conveyor direction badge & brief reversal HUD message
-    const cycleCount = state.activationCount % 3;
     const dir0 = state.conveyors[0].dir > 0 ? "→" : "←";
     const dir1 = state.conveyors[1].dir > 0 ? "→" : "←";
     ctx.fillStyle = "#dff4ff";
